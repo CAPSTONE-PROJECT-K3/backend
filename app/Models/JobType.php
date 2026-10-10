@@ -21,4 +21,14 @@ class JobType extends Model
     protected $casts = [
         'is_active' => 'boolean',
     ];
+
+    public function evaluationTemplates()
+    {
+        return $this->hasMany(
+            EvaluationTemplate::class,
+            'job_type_id',
+            'job_type_id'
+        );
+    }
+
 }

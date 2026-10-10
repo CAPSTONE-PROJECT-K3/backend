@@ -22,4 +22,15 @@ class EvaluationCriterion extends Model
         protected $casts = [
         'is_active' => 'boolean',
     ];
+
+    public function evaluationTemplates()
+    {
+        return $this->belongsToMany(
+            EvaluationTemplate::class,
+            'evaluation_template_criteria',
+            'criterion_id',
+            'template_id'
+        )->withPivot('weight', 'sort_order');
+    }
+
 }
