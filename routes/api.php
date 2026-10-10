@@ -3,6 +3,7 @@
 
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\EvaluationCriterionController;
+use App\Http\Controllers\Api\JobTypeController;
 
 Route::get('/evaluation-criteria', [
     EvaluationCriterionController::class, 'index'
@@ -18,4 +19,20 @@ Route::get('/evaluation-criteria/{criterion}', [
 
 Route::patch('/evaluation-criteria/{criterion}', [
     EvaluationCriterionController::class, 'update'
+]);
+
+Route::get('/job-types', [
+    JobTypeController::class, 'index'
+]);
+
+Route::post('/job-types', [
+    JobTypeController::class, 'store'
+]);
+
+Route::get('/job-types/{jobType}', [
+    JobTypeController::class, 'show'
+]);
+
+Route::patch('/job-types/{jobType}', [
+    JobTypeController::class, 'update'
 ]);
