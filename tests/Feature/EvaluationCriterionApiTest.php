@@ -1,64 +1,70 @@
 
 <?php
 
+use App\Models\EvaluationCriterion;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
 
-it('can create an evaluation criterion', function () {
+it('can create a criterion with a nullable evaluation type', function () {
     $response = $this->postJson('/api/evaluation-criteria', [
-        'name' => 'Kepatuhan APD',
-        'evaluation_type' => 'HUMAN',
-        'description' => 'Evaluasi penggunaan APD',
+        'name' => 'Kelengkapan HSE Plan',
+        'evaluation_type' => null,
+        'description' => 'Kelengkapan bagian wajib HSE Plan',
     ]);
 
-    $response->assertStatus(201)
-        ->assertJsonPath('data.name', 'Kepatuhan APD');
-
-    $this->assertDatabaseHas('evaluation_criteria', [
-        'name' => 'Kepatuhan APD',
-    ]);
+    $response->assertCreated()
+        ->assertJsonPath('success', true)
+        ->assertJsonPath('data.name', 'Kelengkapan HSE Plan')
+        ->assertJsonPath('data.evaluation_type', null)
+        ->assertJsonPath('data.is_active', true);
 });
 
-it('can retrieve evaluation criteria', function () {
-    $this->postJson('/api/evaluation-criteria', [
-        'name' => 'Kepatuhan APD',
+it('lists criteria with filters and the contract shape', function () {
+    EvaluationCriterion::create([
+        'name' => 'Human Criterion',
         'evaluation_type' => 'HUMAN',
-    ])->assertCreated();
+        'is_active' => true,
+    ]);
 
-    $this->getJson('/api/evaluation-criteria')
+    EvaluationCriterion::create([
+        'name' => 'AI Criterion',
+        'evaluation_type' => 'AI',
+        'is_active' => true,
+    ]);
+
+    $this->getJson('/api/evaluation-criteria?evaluation_type=AI')
         ->assertOk()
-        ->assertJsonPath('total', 1);
+        ->assertJsonPath('success', true)
+        ->assertJsonCount(1, 'data')
+        ->assertJsonPath('data.0.evaluation_type', 'AI')
+        ->assertJsonMissingPath('meta');
 });
 
-it('can deactivate an evaluation criterion', function () {
-    $created = $this->postJson('/api/evaluation-criteria', [
-        'name' => 'Kepatuhan APD',
+it('updates a criterion through the contract PUT endpoint', function () {
+    $criterion = EvaluationCriterion::create([
+        'name' => 'Initial Criterion',
+        'evaluation_type' => 'AI',
+    ]);
+
+    $this->putJson("/api/evaluation-criteria/{$criterion->criterion_id}", [
+        'name' => 'Updated Criterion',
         'evaluation_type' => 'HUMAN',
-    ])->assertCreated();
-
-    $id = $created->json('data.criterion_id');
-
-    $this->patchJson("/api/evaluation-criteria/{$id}", [
         'is_active' => false,
     ])
         ->assertOk()
+        ->assertJsonPath('success', true)
+        ->assertJsonPath('data.name', 'Updated Criterion')
+        ->assertJsonPath('data.evaluation_type', 'HUMAN')
         ->assertJsonPath('data.is_active', false);
-
-    $this->assertDatabaseHas('evaluation_criteria', [
-        'criterion_id' => $id,
-        'is_active' => false,
-    ]);
 });
 
-it('rejects invalid evaluation criteria', function () {
+it('rejects an invalid evaluation type', function () {
     $this->postJson('/api/evaluation-criteria', [
-        'name' => '',
-        'evaluation_type' => '',
+        'name' => 'Invalid Criterion',
+        'evaluation_type' => 'MANUAL',
     ])
         ->assertStatus(422)
-        ->assertJsonValidationErrors([
-            'name',
-            'evaluation_type',
-        ]);
+        ->assertJsonPath('success', false)
+        ->assertJsonPath('errors.0.field', 'evaluation_type');
 });

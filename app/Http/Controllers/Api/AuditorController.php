@@ -1,0 +1,163 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Models\User;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rule;
+
+class AuditorController extends ApiController
+{
+    public function index(Request $request)
+    {
+        $filters = $request->validate([
+            'search' => 'sometimes|nullable|string|max:150',
+            'is_active' => [
+                'sometimes',
+                Rule::in(['true', 'false', '1', '0', true, false, 1, 0]),
+            ],
+            'page' => 'sometimes|integer|min:1',
+            'limit' => 'sometimes|integer|min:1|max:50',
+        ]);
+
+        $query = User::query()->where('role', 'auditor');
+
+        if (! empty($filters['search'])) {
+            $search = $filters['search'];
+
+            $query->where(function ($builder) use ($search) {
+                $builder->where('name', 'like', "%{$search}%")
+                    ->orWhere('email', 'like', "%{$search}%");
+            });
+        }
+
+        if (array_key_exists('is_active', $filters)) {
+            $query->where('is_active', $request->boolean('is_active'));
+        }
+
+        $paginator = $query
+            ->orderBy('id')
+            ->paginate(
+                $filters['limit'] ?? 10,
+                ['*'],
+                'page',
+                $filters['page'] ?? 1
+            );
+
+        $data = $paginator->getCollection()
+            ->map(fn (User $auditor) => $this->auditorListData($auditor))
+            ->values();
+
+        return $this->success(
+            $data,
+            meta: $this->paginationMeta($paginator)
+        );
+    }
+
+    public function show(User $auditor)
+    {
+        if ($auditor->role !== 'auditor') {
+            return $this->error('Ahli Lapangan tidak ditemukan.', [], 404);
+        }
+
+        return $this->success($this->auditorDetailData($auditor));
+    }
+
+    public function store(Request $request)
+    {
+        $data = $request->validate([
+            'name' => 'required|string|max:255',
+            'email' => 'required|email|max:255',
+            'phone' => 'sometimes|nullable|string|max:20',
+            'password' => 'required|string|min:8',
+            'is_active' => 'prohibited',
+        ]);
+
+        if (User::where('email', $data['email'])->exists()) {
+            return $this->error(
+                'Email sudah terdaftar.',
+                [['field' => 'email', 'message' => 'Email sudah terdaftar.']],
+                409
+            );
+        }
+
+        $auditor = User::create([
+            'name' => $data['name'],
+            'email' => $data['email'],
+            'phone' => $data['phone'] ?? null,
+            'password' => Hash::make($data['password']),
+            'role' => 'auditor',
+            'contractor_id' => null,
+            'is_active' => true,
+        ]);
+
+        return $this->success(
+            $this->auditorCreateData($auditor),
+            'Ahli Lapangan berhasil ditambahkan',
+            201
+        );
+    }
+
+    public function update(Request $request, User $auditor)
+    {
+        if ($auditor->role !== 'auditor') {
+            return $this->error('Ahli Lapangan tidak ditemukan.', [], 404);
+        }
+
+        $data = $request->validate([
+            'name' => 'required|string|max:255',
+            'phone' => 'sometimes|nullable|string|max:20',
+            'email' => 'prohibited',
+            'is_active' => 'prohibited',
+        ]);
+
+        $auditor->update([
+            'name' => $data['name'],
+            'phone' => $data['phone'] ?? $auditor->phone,
+        ]);
+
+        return $this->success([
+            'user_id' => $auditor->id,
+            'name' => $auditor->name,
+            'email' => $auditor->email,
+            'phone' => $auditor->phone,
+            'is_active' => (bool) $auditor->is_active,
+            'updated_at' => $auditor->fresh()->updated_at?->utc()->toISOString(),
+        ], 'Data Ahli Lapangan berhasil diperbarui');
+    }
+
+    private function auditorListData(User $auditor): array
+    {
+        return [
+            'user_id' => $auditor->id,
+            'name' => $auditor->name,
+            'email' => $auditor->email,
+            'phone' => $auditor->phone,
+            'is_active' => (bool) $auditor->is_active,
+            'active_assignments' => 0,
+        ];
+    }
+
+    private function auditorDetailData(User $auditor): array
+    {
+        return [
+            ...$this->auditorListData($auditor),
+            'created_at' => $auditor->created_at?->utc()->toISOString(),
+            'completed_assignments' => 0,
+        ];
+    }
+
+    private function auditorCreateData(User $auditor): array
+    {
+        return [
+            'user_id' => $auditor->id,
+            'name' => $auditor->name,
+            'email' => $auditor->email,
+            'phone' => $auditor->phone,
+            'is_active' => (bool) $auditor->is_active,
+            'role' => 'auditor',
+            'created_at' => $auditor->created_at?->utc()->toISOString(),
+        ];
+    }
+}
