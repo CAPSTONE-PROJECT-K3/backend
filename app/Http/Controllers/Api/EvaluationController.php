@@ -12,6 +12,7 @@ use App\Models\EvaluationDetail;
 use App\Services\FinalScoreCalculator;
 use App\Services\ManualEvaluationService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
@@ -201,6 +202,23 @@ class EvaluationController extends ApiController
         ShowEvaluationRequest $request,
         int $id
     ): JsonResponse {
+        $user = $request->user();
+
+        if ($user === null) {
+            return $this->error(
+                'Autentikasi diperlukan',
+                [],
+                401
+            );
+        }
+
+        if (! in_array($user->role, ['admin', 'auditor'], true)) {
+            return $this->error(
+                'Akses ditolak',
+                [],
+                403
+            );
+        }
         $evaluation = Evaluation::query()
             ->with([
                 'assignment:assignment_id,auditor_id',
@@ -219,27 +237,22 @@ class EvaluationController extends ApiController
             );
         }
 
-        $includeRaw = $request->boolean('include_raw');
+        $isAdmin = $user->role === 'admin';
 
-        if ($includeRaw) {
-            $user = $request->user();
+        $isAssignedAuditor = $user->role === 'auditor'
+            && $evaluation->assignment !== null
+            && (int) $evaluation->assignment->auditor_id
+                === (int) $user->getAuthIdentifier();
 
-            $isAdmin = $user?->role === 'admin';
-
-            $isAssignedAuditor = $user !== null
-                && $user->role === 'auditor'
-                && $evaluation->assignment !== null
-                && (int) $evaluation->assignment->auditor_id
-                    === (int) $user->getAuthIdentifier();
-
-            if (! $isAdmin && ! $isAssignedAuditor) {
-                return $this->error(
-                    'Akses raw response ditolak',
-                    [],
-                    403
-                );
-            }
+        if (! $isAdmin && ! $isAssignedAuditor) {
+            return $this->error(
+                'Evaluasi bukan bagian dari tugas auditor',
+                [],
+                403
+            );
         }
+
+        $includeRaw = $request->boolean('include_raw');
 
         $details = $evaluation->details
             ->sortBy('evaluation_detail_id')
@@ -293,8 +306,27 @@ class EvaluationController extends ApiController
         return $this->success($data);
     }
 
-    public function indexBySubmission(int $id): JsonResponse
-    {
+    public function indexBySubmission(
+        Request $request,
+        int $id
+    ): JsonResponse {
+        $user = $request->user();
+
+        if ($user === null) {
+            return $this->error(
+                'Autentikasi diperlukan',
+                [],
+                401
+            );
+        }
+
+        if (! in_array($user->role, ['admin', 'auditor'], true)) {
+            return $this->error(
+                'Akses ditolak',
+                [],
+                403
+            );
+        }
         $submissionExists = DB::table('submissions')
             ->where('submission_id', $id)
             ->exists();
@@ -305,6 +337,29 @@ class EvaluationController extends ApiController
                 [],
                 404
             );
+        }
+
+        if ($user->role === 'auditor') {
+            $isAssigned = DB::table('auditor_assignments')
+                ->where('submission_id', $id)
+                ->where(
+                    'auditor_id',
+                    $user->getAuthIdentifier()
+                )
+                ->whereIn('status', [
+                    'PENDING',
+                    'IN_PROGRESS',
+                    'COMPLETED',
+                ])
+                ->exists();
+
+            if (! $isAssigned) {
+                return $this->error(
+                    'Pengajuan bukan bagian dari tugas auditor',
+                    [],
+                    403
+                );
+            }
         }
 
         $evaluations = Evaluation::query()
@@ -437,53 +492,11 @@ class EvaluationController extends ApiController
                 ];
             }
 
-            $submission = DB::table('submissions')
-                ->where(
-                    'submission_id',
-                    $evaluation->submission_id
-                )
-                ->lockForUpdate()
-                ->first();
-
-            if ($submission === null) {
-                return [
-                    'error' => true,
-                    'message' => 'Pengajuan tidak ditemukan',
-                    'status' => 404,
-                ];
-            }
-
-            if ($submission->status !== 'EVALUATION') {
-                return [
-                    'error' => true,
-                    'message' => 'Pengajuan tidak berada pada tahap evaluasi',
-                    'status' => 409,
-                ];
-            }
-
             $now = now('UTC');
 
             $evaluation->update([
                 'status' => 'COMPLETED',
                 'evaluated_at' => $now,
-            ]);
-
-            DB::table('submissions')
-                ->where(
-                    'submission_id',
-                    $evaluation->submission_id
-                )
-                ->update([
-                    'status' => 'FINAL_REVIEW',
-                    'updated_at' => $now,
-                ]);
-
-            DB::table('submission_status_history')->insert([
-                'submission_id' => $evaluation->submission_id,
-                'changed_by' => $actorId,
-                'status' => 'FINAL_REVIEW',
-                'note' => $data['note'] ?? null,
-                'changed_at' => $now,
             ]);
 
             DB::table('audit_logs')->insert([

@@ -16,6 +16,23 @@ class FindingController extends ApiController
         StoreFindingRequest $request,
         int $id
     ): JsonResponse {
+        $user = $request->user();
+
+        if ($user === null) {
+            return $this->error(
+                'Autentikasi diperlukan',
+                [],
+                401
+            );
+        }
+
+        if ($user->role !== 'auditor') {
+            return $this->error(
+                'Akses ditolak',
+                [],
+                403
+            );
+        }
         $submissionExists = DB::table('submissions')
             ->where('submission_id', $id)
             ->exists();
@@ -25,6 +42,27 @@ class FindingController extends ApiController
                 'Pengajuan tidak ditemukan',
                 [],
                 404
+            );
+        }
+
+        $isAssigned = DB::table('auditor_assignments')
+            ->where('submission_id', $id)
+            ->where(
+                'auditor_id',
+                $user->getAuthIdentifier()
+            )
+            ->whereIn('status', [
+                'PENDING',
+                'IN_PROGRESS',
+                'COMPLETED',
+            ])
+            ->exists();
+
+        if (! $isAssigned) {
+            return $this->error(
+                'Pengajuan bukan bagian dari tugas auditor',
+                [],
+                403
             );
         }
 
@@ -52,7 +90,7 @@ class FindingController extends ApiController
             $finding = Finding::query()->create([
                 'submission_id' => $id,
                 'evaluation_id' => $data['evaluation_id'] ?? null,
-                'created_by' => auth()->id(),
+                'created_by' => (int) $user->getAuthIdentifier(),
                 'finding_type' => $data['finding_type'],
                 'description' => $data['description'],
                 'severity' => $data['severity'],
@@ -89,16 +127,90 @@ class FindingController extends ApiController
         IndexFindingsRequest $request,
         int $id
     ): JsonResponse {
-        $submissionExists = DB::table('submissions')
-            ->where('submission_id', $id)
-            ->exists();
+        $user = $request->user();
 
-        if (! $submissionExists) {
+        if ($user === null) {
+            return $this->error(
+                'Autentikasi diperlukan',
+                [],
+                401
+            );
+        }
+
+        if (! in_array(
+            $user->role,
+            ['admin', 'auditor', 'contractor'],
+            true
+        )) {
+            return $this->error(
+                'Akses ditolak',
+                [],
+                403
+            );
+        }
+        $submission = DB::table('submissions')
+            ->where('submission_id', $id)
+            ->first([
+                'submission_id',
+                'contractor_id',
+                'status',
+            ]);
+
+        if ($submission === null) {
             return $this->error(
                 'Pengajuan tidak ditemukan',
                 [],
                 404
             );
+        }
+
+        if ($user->role === 'auditor') {
+            $isAssigned = DB::table('auditor_assignments')
+                ->where('submission_id', $id)
+                ->where(
+                    'auditor_id',
+                    $user->getAuthIdentifier()
+                )
+                ->whereIn('status', [
+                    'PENDING',
+                    'IN_PROGRESS',
+                    'COMPLETED',
+                ])
+                ->exists();
+
+            if (! $isAssigned) {
+                return $this->error(
+                    'Pengajuan bukan bagian dari tugas auditor',
+                    [],
+                    403
+                );
+            }
+        }
+
+        if ($user->role === 'contractor') {
+            $isOwner = $user->contractor_id !== null
+                && (int) $submission->contractor_id
+                    === (int) $user->contractor_id;
+
+            if (! $isOwner) {
+                return $this->error(
+                    'Pengajuan bukan milik kontraktor',
+                    [],
+                    403
+                );
+            }
+
+            if (! in_array(
+                $submission->status,
+                ['APPROVED', 'REJECTED'],
+                true
+            )) {
+                return $this->error(
+                    'Temuan belum dapat diakses sebelum keputusan akhir',
+                    [],
+                    403
+                );
+            }
         }
 
         $filters = $request->validated();
