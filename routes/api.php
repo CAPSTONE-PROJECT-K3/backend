@@ -4,7 +4,9 @@
 use App\Http\Controllers\Api\AuditorAssignmentController;
 use App\Http\Controllers\Api\AuditorController;
 use App\Http\Controllers\Api\ContractEvaluationTemplateController;
+use App\Http\Controllers\Api\EvaluationController;
 use App\Http\Controllers\Api\EvaluationCriterionController;
+use App\Http\Controllers\Api\FindingController;
 use App\Http\Controllers\Api\JobTypeController;
 use App\Http\Controllers\Api\VerificationQueueController;
 use Illuminate\Support\Facades\Route;
@@ -75,4 +77,40 @@ Route::get('/verification/queue', [
 
 Route::post('/submissions/{id}/assignments', [
     AuditorAssignmentController::class, 'store',
+]);
+
+Route::get('/assignments/me', [
+    AuditorAssignmentController::class, 'indexMine',
+]);
+
+Route::get('/evaluations/{id}', [
+    EvaluationController::class, 'show',
+]);
+
+Route::put('/evaluations/{id}/approve', [
+    EvaluationController::class, 'approve',
+]);
+
+Route::put('/evaluations/{id}/complete', [
+    EvaluationController::class, 'completeManual',
+]);
+
+Route::get('/submissions/{id}/evaluations', [
+    EvaluationController::class, 'indexBySubmission',
+]);
+
+Route::post('/submissions/{id}/findings', [
+    FindingController::class, 'store',
+]);
+
+Route::get('/submissions/{id}/findings', [
+    FindingController::class, 'index',
+]);
+
+Route::post('/submissions/{id}/evaluations/manual', [
+    EvaluationController::class, 'storeManual',
+]);
+
+Route::put('/evaluations/{id}', [
+    EvaluationController::class, 'updateManual',
 ]);
