@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Models\EvaluationTemplate;
+use App\Models\JobType;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -101,9 +102,13 @@ class ContractEvaluationTemplateController extends ApiController
         }
 
         $template = DB::transaction(function () use ($data) {
+            JobType::query()
+                ->whereKey($data['job_type_id'])
+                ->lockForUpdate()
+                ->firstOrFail();
+
             $nextVersion = ((int) EvaluationTemplate::query()
                 ->where('job_type_id', $data['job_type_id'])
-                ->lockForUpdate()
                 ->max('version')) + 1;
 
             EvaluationTemplate::query()
