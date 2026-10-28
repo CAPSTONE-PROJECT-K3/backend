@@ -19,7 +19,7 @@ Route::post('/evaluation-criteria', [
     EvaluationCriterionController::class, 'store',
 ]);
 
-Route::put('/evaluation-criteria/{criterion}', [
+Route::put('/evaluation-criteria/{id}', [
     EvaluationCriterionController::class, 'update',
 ]);
 
@@ -31,7 +31,7 @@ Route::post('/job-types', [
     JobTypeController::class, 'store',
 ]);
 
-Route::put('/job-types/{jobType}', [
+Route::put('/job-types/{id}', [
     JobTypeController::class, 'update',
 ]);
 
@@ -43,7 +43,7 @@ Route::post('/evaluation-templates', [
     ContractEvaluationTemplateController::class, 'store',
 ]);
 
-Route::get('/evaluation-templates/{evaluationTemplate}', [
+Route::get('/evaluation-templates/{id}', [
     ContractEvaluationTemplateController::class, 'show',
 ]);
 
@@ -59,11 +59,11 @@ Route::post('/auditors', [
     AuditorController::class, 'store',
 ]);
 
-Route::get('/auditors/{auditor}', [
+Route::get('/auditors/{id}', [
     AuditorController::class, 'show',
 ]);
 
-Route::put('/auditors/{auditor}', [
+Route::put('/auditors/{id}', [
     AuditorController::class, 'update',
 ]);
 

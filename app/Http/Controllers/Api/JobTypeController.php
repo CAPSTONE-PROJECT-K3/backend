@@ -55,8 +55,18 @@ class JobTypeController extends ApiController
         );
     }
 
-    public function update(Request $request, JobType $jobType)
+    public function update(Request $request, int $id)
     {
+        $jobType = JobType::query()->find($id);
+
+        if ($jobType === null) {
+            return $this->error(
+                'Jenis pekerjaan tidak ditemukan',
+                [],
+                404
+            );
+        }
+
         $data = $request->validate([
             'name' => 'required|string|max:255',
             'description' => 'sometimes|nullable|string',

@@ -47,8 +47,18 @@ class ContractEvaluationTemplateController extends ApiController
         return $this->success($data);
     }
 
-    public function show(EvaluationTemplate $evaluationTemplate)
+    public function show(int $id)
     {
+        $evaluationTemplate = EvaluationTemplate::query()->find($id);
+
+        if ($evaluationTemplate === null) {
+            return $this->error(
+                'Template evaluasi tidak ditemukan',
+                [],
+                404
+            );
+        }
+
         $evaluationTemplate->load('criteria');
 
         return $this->success($this->templateData($evaluationTemplate));

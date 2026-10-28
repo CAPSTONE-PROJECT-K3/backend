@@ -67,8 +67,18 @@ class EvaluationCriterionController extends ApiController
 
     public function update(
         Request $request,
-        EvaluationCriterion $criterion
+        int $id
     ) {
+        $criterion = EvaluationCriterion::query()->find($id);
+
+        if ($criterion === null) {
+            return $this->error(
+                'Kriteria tidak ditemukan',
+                [],
+                404
+            );
+        }
+
         $data = $request->validate([
             'name' => 'sometimes|required|string|max:255',
             'evaluation_type' => ['sometimes', 'nullable', Rule::in(['HUMAN', 'AI'])],
