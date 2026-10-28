@@ -1,10 +1,12 @@
 
 <?php
 
+use App\Http\Controllers\Api\AuditorAssignmentController;
 use App\Http\Controllers\Api\AuditorController;
 use App\Http\Controllers\Api\ContractEvaluationTemplateController;
 use App\Http\Controllers\Api\EvaluationCriterionController;
 use App\Http\Controllers\Api\JobTypeController;
+use App\Http\Controllers\Api\VerificationQueueController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/evaluation-criteria', [
@@ -61,4 +63,16 @@ Route::get('/auditors/{auditor}', [
 
 Route::put('/auditors/{auditor}', [
     AuditorController::class, 'update',
+]);
+
+Route::put('/assignments/{id}', [
+    AuditorAssignmentController::class, 'update',
+]);
+
+Route::get('/verification/queue', [
+    VerificationQueueController::class, 'index',
+]);
+
+Route::post('/submissions/{id}/assignments', [
+    AuditorAssignmentController::class, 'store',
 ]);
