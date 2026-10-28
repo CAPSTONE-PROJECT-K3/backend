@@ -13,6 +13,23 @@ class VerificationQueueController extends ApiController
     public function index(
         VerificationQueueRequest $request
     ): JsonResponse {
+        $user = $request->user();
+
+        if ($user === null) {
+            return $this->error(
+                'Autentikasi diperlukan',
+                [],
+                401
+            );
+        }
+
+        if (! in_array($user->role, ['admin', 'auditor'], true)) {
+            return $this->error(
+                'Akses ditolak',
+                [],
+                403
+            );
+        }
         $filters = $request->validated();
 
         $status = $filters['status'] ?? 'SUBMITTED';
@@ -46,6 +63,13 @@ class VerificationQueueController extends ApiController
                 }
             )
             ->where('submissions.status', $status);
+
+        if ($user->role === 'auditor') {
+            $query->where(
+                'assignments.auditor_id',
+                $user->getAuthIdentifier()
+            );
+        }
 
         if (array_key_exists('assigned', $filters)) {
             if ($filters['assigned']) {

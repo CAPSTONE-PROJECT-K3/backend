@@ -109,8 +109,26 @@ class AuditorAssignmentController extends ApiController
         StoreAuditorAssignmentRequest $request,
         int $id
     ): JsonResponse {
+        $user = $request->user();
+
+        if ($user === null) {
+            return $this->error(
+                'Autentikasi diperlukan',
+                [],
+                401
+            );
+        }
+
+        if ($user->role !== 'admin') {
+            return $this->error(
+                'Akses ditolak',
+                [],
+                403
+            );
+        }
+
         $data = $request->validated();
-        $actorId = auth()->id();
+        $actorId = (int) $user->getAuthIdentifier();
 
         $result = DB::transaction(function () use (
             $data,
@@ -233,6 +251,24 @@ class AuditorAssignmentController extends ApiController
         UpdateAuditorAssignmentRequest $request,
         int $id
     ): JsonResponse {
+        $user = $request->user();
+
+        if ($user === null) {
+            return $this->error(
+                'Autentikasi diperlukan',
+                [],
+                401
+            );
+        }
+
+        if (! in_array($user->role, ['admin', 'auditor'], true)) {
+            return $this->error(
+                'Akses ditolak',
+                [],
+                403
+            );
+        }
+
         $data = $request->validated();
 
         if ($data === []) {
@@ -243,12 +279,14 @@ class AuditorAssignmentController extends ApiController
             );
         }
 
-        $actorId = auth()->id();
+        $actorId = (int) $user->getAuthIdentifier();
+        $actorRole = $user->role;
 
         $result = DB::transaction(function () use (
             $data,
             $id,
-            $actorId
+            $actorId,
+            $actorRole
         ): array {
             $assignment = AuditorAssignment::query()
                 ->whereKey($id)
@@ -261,6 +299,27 @@ class AuditorAssignmentController extends ApiController
                     'message' => 'Penugasan tidak ditemukan',
                     'status' => 404,
                 ];
+            }
+
+            if ($actorRole === 'auditor') {
+                if ((int) $assignment->auditor_id !== $actorId) {
+                    return [
+                        'error' => true,
+                        'message' => 'Penugasan bukan milik auditor',
+                        'status' => 403,
+                    ];
+                }
+
+                $canStartOwnAssignment = count($data) === 1
+                    && ($data['status'] ?? null) === 'IN_PROGRESS';
+
+                if (! $canStartOwnAssignment) {
+                    return [
+                        'error' => true,
+                        'message' => 'Auditor hanya dapat memulai tugas miliknya',
+                        'status' => 403,
+                    ];
+                }
             }
 
             if ($assignment->status === 'COMPLETED') {
