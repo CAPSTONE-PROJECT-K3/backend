@@ -11,6 +11,23 @@ class AuditorController extends ApiController
 {
     public function index(Request $request)
     {
+        $user = $request->user();
+
+        if ($user === null) {
+            return $this->error(
+                'Autentikasi diperlukan',
+                [],
+                401
+            );
+        }
+
+        if ($user->role !== 'admin') {
+            return $this->error(
+                'Akses ditolak',
+                [],
+                403
+            );
+        }
         $filters = $request->validate([
             'search' => 'sometimes|nullable|string|max:150',
             'is_active' => [
@@ -60,8 +77,26 @@ class AuditorController extends ApiController
         );
     }
 
-    public function show(int $id)
+    public function show(Request $request, int $id)
     {
+        $user = $request->user();
+
+        if ($user === null) {
+            return $this->error(
+                'Autentikasi diperlukan',
+                [],
+                401
+            );
+        }
+
+        if ($user->role !== 'admin') {
+            return $this->error(
+                'Akses ditolak',
+                [],
+                403
+            );
+        }
+
         $auditor = User::query()->find($id);
 
         if ($auditor === null || $auditor->role !== 'auditor') {
@@ -80,6 +115,23 @@ class AuditorController extends ApiController
 
     public function store(Request $request)
     {
+        $user = $request->user();
+
+        if ($user === null) {
+            return $this->error(
+                'Autentikasi diperlukan',
+                [],
+                401
+            );
+        }
+
+        if ($user->role !== 'admin') {
+            return $this->error(
+                'Akses ditolak',
+                [],
+                403
+            );
+        }
         $data = $request->validate([
             'name' => 'required|string|max:255',
             'email' => 'required|email|max:255',
@@ -115,6 +167,23 @@ class AuditorController extends ApiController
 
     public function update(Request $request, int $id)
     {
+        $user = $request->user();
+
+        if ($user === null) {
+            return $this->error(
+                'Autentikasi diperlukan',
+                [],
+                401
+            );
+        }
+
+        if ($user->role !== 'admin') {
+            return $this->error(
+                'Akses ditolak',
+                [],
+                403
+            );
+        }
         $auditor = User::query()->find($id);
 
         if ($auditor === null || $auditor->role !== 'auditor') {
