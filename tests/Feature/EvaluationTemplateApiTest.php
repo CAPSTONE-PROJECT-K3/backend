@@ -68,12 +68,17 @@ it('supports the contract template status endpoint', function () {
 
     $id = $created->json('data.template_id');
 
-    $this->patchJson("/api/evaluation-templates/{$id}/status", [
+    $this->putJson("/api/evaluation-templates/{$id}/status", [
         'is_active' => false,
     ])
         ->assertOk()
         ->assertJsonPath('data.template_id', $id)
         ->assertJsonPath('data.is_active', false);
+
+    $this->assertDatabaseHas('evaluation_templates', [
+        'template_id' => $id,
+        'is_active' => false,
+    ]);
 });
 
 it('rejects duplicate criteria and invalid total weight', function () {

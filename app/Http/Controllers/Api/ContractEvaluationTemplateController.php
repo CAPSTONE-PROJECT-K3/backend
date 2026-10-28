@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Models\EvaluationTemplate;
 use App\Models\JobType;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -143,8 +144,10 @@ class ContractEvaluationTemplateController extends ApiController
         );
     }
 
-    public function status(Request $request, EvaluationTemplate $evaluationTemplate)
+    public function status(Request $request, string $id): JsonResponse
     {
+        $evaluationTemplate = EvaluationTemplate::query()->findOrFail($id);
+
         $data = $request->validate([
             'is_active' => 'required|boolean',
         ]);

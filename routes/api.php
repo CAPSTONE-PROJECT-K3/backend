@@ -43,7 +43,7 @@ Route::get('/evaluation-templates/{evaluationTemplate}', [
     ContractEvaluationTemplateController::class, 'show',
 ]);
 
-Route::patch('/evaluation-templates/{evaluationTemplate}/status', [
+Route::put('/evaluation-templates/{id}/status', [
     ContractEvaluationTemplateController::class, 'status',
 ]);
 
