@@ -8,8 +8,21 @@ use App\Http\Controllers\Api\EvaluationController;
 use App\Http\Controllers\Api\EvaluationCriterionController;
 use App\Http\Controllers\Api\FindingController;
 use App\Http\Controllers\Api\JobTypeController;
+use App\Http\Controllers\Api\SubmissionController;
 use App\Http\Controllers\Api\VerificationQueueController;
 use Illuminate\Support\Facades\Route;
+
+Route::middleware('auth')->group(function (): void {
+    Route::get('/submissions', [SubmissionController::class, 'index']);
+    Route::post('/submissions', [SubmissionController::class, 'store']);
+    Route::get('/submissions/{id}', [SubmissionController::class, 'show']);
+    Route::put('/submissions/{id}', [SubmissionController::class, 'update']);
+    Route::post('/submissions/{id}/documents', [SubmissionController::class, 'upload']);
+    Route::get('/submissions/{id}/documents/{documentId}/download', [SubmissionController::class, 'download']);
+    Route::post('/submissions/{id}/submit', [SubmissionController::class, 'submit']);
+    Route::get('/submissions/{id}/status', [SubmissionController::class, 'status']);
+    Route::put('/submissions/{id}/status', [SubmissionController::class, 'updateStatus']);
+});
 
 Route::get('/evaluation-criteria', [
     EvaluationCriterionController::class, 'index',

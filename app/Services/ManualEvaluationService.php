@@ -416,6 +416,7 @@ class ManualEvaluationService
                 )
                 ->update([
                     'status' => 'FINAL_REVIEW',
+                    'current_stage' => 'DECISION',
                     'updated_at' => $now,
                 ]);
 
@@ -423,6 +424,7 @@ class ManualEvaluationService
                 'submission_id' => $evaluation->submission_id,
                 'changed_by' => $actorId,
                 'status' => 'FINAL_REVIEW',
+                'stage' => 'DECISION',
                 'note' => 'Penilaian manual diselesaikan',
                 'changed_at' => $now,
             ]);
