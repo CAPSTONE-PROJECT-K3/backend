@@ -4,12 +4,15 @@
 use App\Http\Controllers\Api\AuditorAssignmentController;
 use App\Http\Controllers\Api\AuditorController;
 use App\Http\Controllers\Api\ContractEvaluationTemplateController;
+use App\Http\Controllers\Api\ContractorController;
 use App\Http\Controllers\Api\EvaluationController;
 use App\Http\Controllers\Api\EvaluationCriterionController;
 use App\Http\Controllers\Api\FindingController;
 use App\Http\Controllers\Api\JobTypeController;
 use App\Http\Controllers\Api\VerificationQueueController;
 use Illuminate\Support\Facades\Route;
+
+Route::apiResource('contractors', ContractorController::class)->parameters(['contractors' => 'id'])->whereNumber('id');
 
 Route::get('/evaluation-criteria', [
     EvaluationCriterionController::class, 'index',
