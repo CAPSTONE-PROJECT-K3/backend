@@ -1,9 +1,14 @@
 <?php
 
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
+
+beforeEach(function () {
+    $this->actingAs(User::factory()->admin()->create());
+});
 
 it('can create an auditor using the contract shape', function () {
     $response = $this->postJson('/api/auditors', [
@@ -21,27 +26,26 @@ it('can create an auditor using the contract shape', function () {
         ->assertJsonPath('data.role', 'auditor')
         ->assertJsonPath('data.is_active', true)
         ->assertJsonMissingPath('data.active_assignments')
-        ->assertJsonMissingPath('data.password');
+        ->assertJsonMissingPath('data.password')
+        ->assertJsonMissingPath('data.password_hash');
 
     $this->assertDatabaseHas('users', [
         'email' => 'siti.rahma@example.com',
-        'role' => 'auditor',
+        'role_id' => Role::where('name', 'auditor')->value('id_role'),
         'is_active' => true,
     ]);
 });
 
 it('lists only auditors with contract pagination metadata', function () {
-    User::factory()->create([
+    User::factory()->auditor()->create([
         'name' => 'Siti Rahma',
         'email' => 'siti@example.com',
-        'role' => 'auditor',
         'is_active' => true,
     ]);
 
     User::factory()->create([
         'name' => 'Budi Contractor',
         'email' => 'budi@example.com',
-        'role' => 'contractor',
     ]);
 
     $this->getJson('/api/auditors?search=Siti&page=1&limit=10')
@@ -59,22 +63,19 @@ it('lists only auditors with contract pagination metadata', function () {
 });
 
 it('returns 404 when the requested user is not an auditor', function () {
-    $user = User::factory()->create([
-        'role' => 'contractor',
-    ]);
+    $user = User::factory()->create();
 
-    $this->getJson("/api/auditors/{$user->id}")
+    $this->getJson("/api/auditors/{$user->user_id}")
         ->assertNotFound()
         ->assertJsonPath('success', false);
 });
 
 it('updates auditor name and phone without allowing email changes', function () {
-    $auditor = User::factory()->create([
-        'role' => 'auditor',
+    $auditor = User::factory()->auditor()->create([
         'phone' => '081000000000',
     ]);
 
-    $this->putJson("/api/auditors/{$auditor->id}", [
+    $this->putJson("/api/auditors/{$auditor->user_id}", [
         'name' => 'Siti Updated',
         'phone' => '081111111111',
     ])
@@ -85,9 +86,8 @@ it('updates auditor name and phone without allowing email changes', function () 
 });
 
 it('rejects duplicate auditor email with conflict', function () {
-    User::factory()->create([
+    User::factory()->auditor()->create([
         'email' => 'duplicate@example.com',
-        'role' => 'auditor',
     ]);
 
     $this->postJson('/api/auditors', [

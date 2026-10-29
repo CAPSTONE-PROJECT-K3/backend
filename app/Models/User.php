@@ -7,6 +7,7 @@ use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -14,17 +15,26 @@ use Illuminate\Notifications\Notifiable;
 #[Fillable([
     'name',
     'email',
-    'password',
+    'password_hash',
     'phone',
-    'role',
+    'role_id',
     'is_active',
     'contractor_id',
 ])]
-#[Hidden(['password', 'remember_token'])]
+#[Hidden(['password_hash', 'remember_token'])]
 class User extends Authenticatable
 {
+    protected $primaryKey = 'user_id';
+
+    protected $authPasswordName = 'password_hash';
+
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
+
+    public function role(): BelongsTo
+    {
+        return $this->belongsTo(Role::class, 'role_id', 'id_role');
+    }
 
     public function auditorAssignments(): HasMany
     {
@@ -42,8 +52,7 @@ class User extends Authenticatable
     protected function casts(): array
     {
         return [
-            'email_verified_at' => 'datetime',
-            'password' => 'hashed',
+            'password_hash' => 'hashed',
             'is_active' => 'boolean',
         ];
     }

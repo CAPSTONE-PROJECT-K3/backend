@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Role;
 use Illuminate\Validation\Rule;
 
 class StoreAuditorAssignmentRequest extends ApiFormRequest
@@ -17,9 +18,9 @@ class StoreAuditorAssignmentRequest extends ApiFormRequest
             'auditor_id' => [
                 'required',
                 'integer',
-                Rule::exists('users', 'id')->where(
+                Rule::exists('users', 'user_id')->where(
                     fn ($query) => $query
-                        ->where('role', 'auditor')
+                        ->where('role_id', Role::where('name', 'auditor')->value('id_role'))
                         ->where('is_active', true)
                 ),
             ],

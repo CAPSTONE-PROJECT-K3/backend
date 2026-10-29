@@ -23,7 +23,7 @@ class VerificationQueueController extends ApiController
             );
         }
 
-        if (! in_array($user->role, ['admin', 'auditor'], true)) {
+        if (! in_array($user->role?->name, ['admin', 'auditor'], true)) {
             return $this->error(
                 'Akses ditolak',
                 [],
@@ -64,7 +64,7 @@ class VerificationQueueController extends ApiController
             )
             ->where('submissions.status', $status);
 
-        if ($user->role === 'auditor') {
+        if ($user->role?->name === 'auditor') {
             $query->where(
                 'assignments.auditor_id',
                 $user->getAuthIdentifier()

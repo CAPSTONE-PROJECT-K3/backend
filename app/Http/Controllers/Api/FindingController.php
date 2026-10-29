@@ -26,7 +26,7 @@ class FindingController extends ApiController
             );
         }
 
-        if ($user->role !== 'auditor') {
+        if ($user->role?->name !== 'auditor') {
             return $this->error(
                 'Akses ditolak',
                 [],
@@ -138,7 +138,7 @@ class FindingController extends ApiController
         }
 
         if (! in_array(
-            $user->role,
+            $user->role?->name,
             ['admin', 'auditor', 'contractor'],
             true
         )) {
@@ -164,7 +164,7 @@ class FindingController extends ApiController
             );
         }
 
-        if ($user->role === 'auditor') {
+        if ($user->role?->name === 'auditor') {
             $isAssigned = DB::table('auditor_assignments')
                 ->where('submission_id', $id)
                 ->where(
@@ -187,7 +187,7 @@ class FindingController extends ApiController
             }
         }
 
-        if ($user->role === 'contractor') {
+        if ($user->role?->name === 'contractor') {
             $isOwner = $user->contractor_id !== null
                 && (int) $submission->contractor_id
                     === (int) $user->contractor_id;
@@ -216,7 +216,7 @@ class FindingController extends ApiController
         $filters = $request->validated();
 
         $query = Finding::query()
-            ->with('creator:id,name')
+            ->with('creator:user_id,name')
             ->where('submission_id', $id);
 
         if (isset($filters['severity'])) {
@@ -254,7 +254,7 @@ class FindingController extends ApiController
                     'created_by' => $finding->creator === null
                         ? null
                         : [
-                            'user_id' => $finding->creator->id,
+                            'user_id' => $finding->creator->user_id,
                             'name' => $finding->creator->name,
                         ],
                     'created_at' => $finding->created_at

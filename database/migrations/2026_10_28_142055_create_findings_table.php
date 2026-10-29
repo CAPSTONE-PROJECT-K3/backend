@@ -11,12 +11,16 @@ return new class extends Migration
      */
     public function up(): void
     {
+        if (Schema::hasTable('findings')) {
+            return;
+        }
+
         Schema::create('findings', function (Blueprint $table) {
             $table->increments('finding_id');
 
             $table->unsignedInteger('submission_id');
             $table->unsignedInteger('evaluation_id')->nullable();
-            $table->foreignId('created_by')->nullable();
+            $table->unsignedInteger('created_by')->nullable();
 
             $table->string('finding_type');
             $table->text('description');
@@ -50,7 +54,7 @@ return new class extends Migration
                 ->nullOnDelete();
 
             $table->foreign('created_by')
-                ->references('id')
+                ->references('user_id')
                 ->on('users')
                 ->nullOnDelete();
         });
@@ -61,6 +65,6 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::dropIfExists('findings');
+        throw new LogicException('Baseline Capstone tidak dapat di-rollback karena dapat menghapus tabel yang sudah ada.');
     }
 };

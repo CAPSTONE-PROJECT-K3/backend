@@ -2,9 +2,14 @@
 <?php
 
 use App\Models\JobType;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
+
+beforeEach(function () {
+    $this->actingAs(User::factory()->admin()->create());
+});
 
 it('can create a job type', function () {
     $this->postJson('/api/job-types', [

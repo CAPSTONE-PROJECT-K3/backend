@@ -12,14 +12,17 @@ return new class extends Migration
      */
     public function up(): void
     {
+        if (Schema::hasTable('auditor_assignments')) {
+            return;
+        }
+
         Schema::create('auditor_assignments', function (Blueprint $table) {
             $table->increments('assignment_id');
 
             $table->unsignedInteger('submission_id');
 
-            // users.id memakai BIGINT pada migrasi Laravel saat ini.
-            $table->foreignId('auditor_id')
-                ->constrained('users');
+            $table->unsignedInteger('auditor_id');
+            $table->foreign('auditor_id')->references('user_id')->on('users');
 
             $table->timestampTz('assigned_at')->useCurrent();
             $table->timestampTz('due_date')->nullable();
@@ -49,7 +52,7 @@ return new class extends Migration
 
         DB::statement(
             <<<'SQL'
-            CREATE UNIQUE INDEX auditor_assignments_active_submission_unique
+            CREATE UNIQUE INDEX IF NOT EXISTS auditor_assignments_active_submission_unique
             ON auditor_assignments (submission_id)
             WHERE status IN ('PENDING', 'IN_PROGRESS')
             SQL
@@ -61,6 +64,6 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::dropIfExists('auditor_assignments');
+        throw new LogicException('Baseline Capstone tidak dapat di-rollback karena dapat menghapus tabel yang sudah ada.');
     }
 };

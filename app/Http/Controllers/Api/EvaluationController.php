@@ -37,7 +37,7 @@ class EvaluationController extends ApiController
             );
         }
 
-        if ($user->role !== 'auditor') {
+        if ($user->role?->name !== 'auditor') {
             return $this->error(
                 'Akses ditolak',
                 [],
@@ -98,7 +98,7 @@ class EvaluationController extends ApiController
             );
         }
 
-        if ($user->role !== 'auditor') {
+        if ($user->role?->name !== 'auditor') {
             return $this->error(
                 'Akses ditolak',
                 [],
@@ -159,7 +159,7 @@ class EvaluationController extends ApiController
             );
         }
 
-        if ($user->role !== 'auditor') {
+        if ($user->role?->name !== 'auditor') {
             return $this->error(
                 'Akses ditolak',
                 [],
@@ -212,7 +212,7 @@ class EvaluationController extends ApiController
             );
         }
 
-        if (! in_array($user->role, ['admin', 'auditor'], true)) {
+        if (! in_array($user->role?->name, ['admin', 'auditor'], true)) {
             return $this->error(
                 'Akses ditolak',
                 [],
@@ -222,7 +222,7 @@ class EvaluationController extends ApiController
         $evaluation = Evaluation::query()
             ->with([
                 'assignment:assignment_id,auditor_id',
-                'evaluator:id,name',
+                'evaluator:user_id,name',
                 'details.criterion:criterion_id,name',
             ])
             ->withCount('findings')
@@ -237,9 +237,9 @@ class EvaluationController extends ApiController
             );
         }
 
-        $isAdmin = $user->role === 'admin';
+        $isAdmin = $user->role?->name === 'admin';
 
-        $isAssignedAuditor = $user->role === 'auditor'
+        $isAssignedAuditor = $user->role?->name === 'auditor'
             && $evaluation->assignment !== null
             && (int) $evaluation->assignment->auditor_id
                 === (int) $user->getAuthIdentifier();
@@ -276,7 +276,7 @@ class EvaluationController extends ApiController
             'evaluator' => $evaluation->evaluator === null
                 ? null
                 : [
-                    'user_id' => $evaluation->evaluator->id,
+                    'user_id' => $evaluation->evaluator->user_id,
                     'name' => $evaluation->evaluator->name,
                 ],
             'status' => $evaluation->status,
@@ -320,7 +320,7 @@ class EvaluationController extends ApiController
             );
         }
 
-        if (! in_array($user->role, ['admin', 'auditor'], true)) {
+        if (! in_array($user->role?->name, ['admin', 'auditor'], true)) {
             return $this->error(
                 'Akses ditolak',
                 [],
@@ -339,7 +339,7 @@ class EvaluationController extends ApiController
             );
         }
 
-        if ($user->role === 'auditor') {
+        if ($user->role?->name === 'auditor') {
             $isAssigned = DB::table('auditor_assignments')
                 ->where('submission_id', $id)
                 ->where(
@@ -433,7 +433,7 @@ class EvaluationController extends ApiController
             );
         }
 
-        if ($user->role !== 'auditor') {
+        if ($user->role?->name !== 'auditor') {
             return $this->error(
                 'Akses ditolak',
                 [],

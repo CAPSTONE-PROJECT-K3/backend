@@ -2,9 +2,14 @@
 <?php
 
 use App\Models\EvaluationCriterion;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
+
+beforeEach(function () {
+    $this->actingAs(User::factory()->admin()->create());
+});
 
 it('can create a criterion with a nullable evaluation type', function () {
     $response = $this->postJson('/api/evaluation-criteria', [
