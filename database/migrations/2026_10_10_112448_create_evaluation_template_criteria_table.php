@@ -9,6 +9,10 @@ return new class extends Migration
 {
     public function up(): void
     {
+        if (Schema::hasTable('evaluation_template_criteria')) {
+            return;
+        }
+
         Schema::create('evaluation_template_criteria', function (Blueprint $table) {
             $table->unsignedInteger('template_id');
             $table->unsignedInteger('criterion_id');
@@ -18,7 +22,7 @@ return new class extends Migration
 
             $table->primary([
                 'template_id',
-                'criterion_id'
+                'criterion_id',
             ]);
 
             $table->foreign('template_id')
@@ -35,6 +39,6 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::dropIfExists('evaluation_template_criteria');
+        throw new LogicException('Baseline Capstone tidak dapat di-rollback karena dapat menghapus tabel yang sudah ada.');
     }
 };

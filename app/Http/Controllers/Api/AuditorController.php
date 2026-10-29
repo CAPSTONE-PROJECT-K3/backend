@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -21,7 +22,7 @@ class AuditorController extends ApiController
             );
         }
 
-        if ($user->role !== 'admin') {
+        if ($user->role?->name !== 'admin') {
             return $this->error(
                 'Akses ditolak',
                 [],
@@ -39,7 +40,8 @@ class AuditorController extends ApiController
         ]);
 
         $query = User::query()
-            ->where('role', 'auditor')
+            ->whereHas('role', fn ($query) => $query->where('name', 'auditor'))
+            ->with('role')
             ->withCount([
                 'auditorAssignments as active_assignments' => fn ($query) => $query
                     ->whereIn('status', ['PENDING', 'IN_PROGRESS']),
@@ -59,7 +61,7 @@ class AuditorController extends ApiController
         }
 
         $paginator = $query
-            ->orderBy('id')
+            ->orderBy('user_id')
             ->paginate(
                 $filters['limit'] ?? 10,
                 ['*'],
@@ -89,7 +91,7 @@ class AuditorController extends ApiController
             );
         }
 
-        if ($user->role !== 'admin') {
+        if ($user->role?->name !== 'admin') {
             return $this->error(
                 'Akses ditolak',
                 [],
@@ -99,7 +101,7 @@ class AuditorController extends ApiController
 
         $auditor = User::query()->find($id);
 
-        if ($auditor === null || $auditor->role !== 'auditor') {
+        if ($auditor === null || $auditor->role?->name !== 'auditor') {
             return $this->error('Ahli Lapangan tidak ditemukan.', [], 404);
         }
 
@@ -125,7 +127,7 @@ class AuditorController extends ApiController
             );
         }
 
-        if ($user->role !== 'admin') {
+        if ($user->role?->name !== 'admin') {
             return $this->error(
                 'Akses ditolak',
                 [],
@@ -152,8 +154,8 @@ class AuditorController extends ApiController
             'name' => $data['name'],
             'email' => $data['email'],
             'phone' => $data['phone'] ?? null,
-            'password' => Hash::make($data['password']),
-            'role' => 'auditor',
+            'password_hash' => Hash::make($data['password']),
+            'role_id' => Role::where('name', 'auditor')->firstOrFail()->id_role,
             'contractor_id' => null,
             'is_active' => true,
         ]);
@@ -177,7 +179,7 @@ class AuditorController extends ApiController
             );
         }
 
-        if ($user->role !== 'admin') {
+        if ($user->role?->name !== 'admin') {
             return $this->error(
                 'Akses ditolak',
                 [],
@@ -186,7 +188,7 @@ class AuditorController extends ApiController
         }
         $auditor = User::query()->find($id);
 
-        if ($auditor === null || $auditor->role !== 'auditor') {
+        if ($auditor === null || $auditor->role?->name !== 'auditor') {
             return $this->error('Ahli Lapangan tidak ditemukan.', [], 404);
         }
 
@@ -203,7 +205,7 @@ class AuditorController extends ApiController
         ]);
 
         return $this->success([
-            'user_id' => $auditor->id,
+            'user_id' => $auditor->user_id,
             'name' => $auditor->name,
             'email' => $auditor->email,
             'phone' => $auditor->phone,
@@ -215,7 +217,7 @@ class AuditorController extends ApiController
     private function auditorListData(User $auditor): array
     {
         return [
-            'user_id' => $auditor->id,
+            'user_id' => $auditor->user_id,
             'name' => $auditor->name,
             'email' => $auditor->email,
             'phone' => $auditor->phone,
@@ -236,7 +238,7 @@ class AuditorController extends ApiController
     private function auditorCreateData(User $auditor): array
     {
         return [
-            'user_id' => $auditor->id,
+            'user_id' => $auditor->user_id,
             'name' => $auditor->name,
             'email' => $auditor->email,
             'phone' => $auditor->phone,

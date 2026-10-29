@@ -8,15 +8,15 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('job_types', function (Blueprint $table) {
-            $table->unique('name');
-        });
+        if (! Schema::hasIndex('job_types', ['name'], 'unique')) {
+            Schema::table('job_types', function (Blueprint $table) {
+                $table->unique('name');
+            });
+        }
     }
 
     public function down(): void
     {
-        Schema::table('job_types', function (Blueprint $table) {
-            $table->dropUnique('job_types_name_unique');
-        });
+        throw new LogicException('Index baseline Capstone tidak boleh dihapus melalui rollback.');
     }
 };

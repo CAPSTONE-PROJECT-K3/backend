@@ -21,7 +21,7 @@ class JobTypeController extends ApiController
         }
 
         if (! in_array(
-            $user->role,
+            $user->role?->name,
             ['admin', 'auditor', 'contractor'],
             true
         )) {
@@ -40,7 +40,7 @@ class JobTypeController extends ApiController
 
         $query = JobType::query();
 
-        if ($user->role === 'contractor') {
+        if ($user->role?->name === 'contractor') {
             $query->where('is_active', true);
         }
 
@@ -68,7 +68,7 @@ class JobTypeController extends ApiController
             );
         }
 
-        if ($user->role !== 'admin') {
+        if ($user->role?->name !== 'admin') {
             return $this->error(
                 'Akses ditolak',
                 [],
@@ -109,7 +109,7 @@ class JobTypeController extends ApiController
             );
         }
 
-        if ($user->role !== 'admin') {
+        if ($user->role?->name !== 'admin') {
             return $this->error(
                 'Akses ditolak',
                 [],

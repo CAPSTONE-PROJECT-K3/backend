@@ -11,6 +11,10 @@ return new class extends Migration
      */
     public function up(): void
     {
+        if (Schema::hasTable('evaluation_criteria')) {
+            return;
+        }
+
         Schema::create('evaluation_criteria', function (Blueprint $table) {
             $table->increments('criterion_id');
             $table->string('name');
@@ -25,6 +29,6 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::dropIfExists('evaluation_criteria');
+        throw new LogicException('Baseline Capstone tidak dapat di-rollback karena dapat menghapus tabel yang sudah ada.');
     }
 };

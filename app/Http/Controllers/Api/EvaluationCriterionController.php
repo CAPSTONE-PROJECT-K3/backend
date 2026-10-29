@@ -20,7 +20,7 @@ class EvaluationCriterionController extends ApiController
             );
         }
 
-        if (! in_array($user->role, ['admin', 'auditor'], true)) {
+        if (! in_array($user->role?->name, ['admin', 'auditor'], true)) {
             return $this->error(
                 'Akses ditolak',
                 [],
@@ -72,7 +72,7 @@ class EvaluationCriterionController extends ApiController
             );
         }
 
-        if ($user->role !== 'admin') {
+        if ($user->role?->name !== 'admin') {
             return $this->error(
                 'Akses ditolak',
                 [],
@@ -113,7 +113,7 @@ class EvaluationCriterionController extends ApiController
             );
         }
 
-        if ($user->role !== 'admin') {
+        if ($user->role?->name !== 'admin') {
             return $this->error(
                 'Akses ditolak',
                 [],

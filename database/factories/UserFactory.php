@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
@@ -27,19 +28,23 @@ class UserFactory extends Factory
         return [
             'name' => fake()->name(),
             'email' => fake()->unique()->safeEmail(),
-            'email_verified_at' => now(),
-            'password' => static::$password ??= Hash::make('password'),
+            'role_id' => fn () => Role::where('name', 'contractor')->firstOrFail()->id_role,
+            'password_hash' => static::$password ??= Hash::make('password'),
             'remember_token' => Str::random(10),
         ];
     }
 
-    /**
-     * Indicate that the model's email address should be unverified.
-     */
-    public function unverified(): static
+    public function admin(): static
     {
-        return $this->state(fn (array $attributes) => [
-            'email_verified_at' => null,
+        return $this->state(fn () => [
+            'role_id' => Role::where('name', 'admin')->firstOrFail()->id_role,
+        ]);
+    }
+
+    public function auditor(): static
+    {
+        return $this->state(fn () => [
+            'role_id' => Role::where('name', 'auditor')->firstOrFail()->id_role,
         ]);
     }
 }

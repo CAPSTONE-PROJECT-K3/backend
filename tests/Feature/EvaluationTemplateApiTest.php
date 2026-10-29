@@ -3,9 +3,14 @@
 
 use App\Models\EvaluationCriterion;
 use App\Models\JobType;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
+
+beforeEach(function () {
+    $this->actingAs(User::factory()->admin()->create());
+});
 
 it('creates an active template with automatic version and sort order', function () {
     $jobType = JobType::create(['name' => 'Hot Work', 'is_active' => true]);
