@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Http\Requests\MyAssignmentsRequest;
 use App\Http\Requests\StoreAuditorAssignmentRequest;
 use App\Http\Requests\UpdateAuditorAssignmentRequest;
 use App\Models\AuditorAssignment;
 use App\Services\AssignmentActivityService;
+use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 
@@ -15,12 +17,118 @@ class AuditorAssignmentController extends ApiController
         private readonly AssignmentActivityService $assignmentActivity
     ) {}
 
+    public function indexMine(
+        MyAssignmentsRequest $request
+    ): JsonResponse {
+        $user = $request->user();
+
+        if ($user === null) {
+            return $this->error('Autentikasi diperlukan', [], 401);
+        }
+
+        if ($user->role !== 'auditor') {
+            return $this->error('Akses ditolak', [], 403);
+        }
+
+        $filters = $request->validated();
+        $page = $filters['page'] ?? 1;
+        $limit = $filters['limit'] ?? 10;
+
+        $query = DB::table('auditor_assignments as assignments')
+            ->join(
+                'submissions as submissions',
+                'submissions.submission_id',
+                '=',
+                'assignments.submission_id'
+            )
+            ->join(
+                'contractors as contractors',
+                'contractors.contractor_id',
+                '=',
+                'submissions.contractor_id'
+            )
+            ->where(
+                'assignments.auditor_id',
+                $user->getAuthIdentifier()
+            );
+
+        if (isset($filters['status'])) {
+            $query->where('assignments.status', $filters['status']);
+        }
+
+        if (isset($filters['priority'])) {
+            $query->where('assignments.priority', $filters['priority']);
+        }
+
+        $paginator = $query
+            ->select([
+                'assignments.assignment_id',
+                'assignments.submission_id',
+                'submissions.submission_no',
+                'contractors.company_name as contractor_name',
+                'assignments.priority',
+                'assignments.status',
+                'assignments.assigned_at',
+                'assignments.due_date',
+            ])
+            ->orderBy('assignments.assigned_at')
+            ->orderBy('assignments.assignment_id')
+            ->paginate(
+                perPage: $limit,
+                page: $page
+            );
+
+        $paginator->getCollection()->transform(
+            fn (object $row): array => [
+                'assignment_id' => $row->assignment_id,
+                'submission_id' => $row->submission_id,
+                'submission_no' => $row->submission_no,
+                'contractor_name' => $row->contractor_name,
+                'priority' => $row->priority,
+                'status' => $row->status,
+                'assigned_at' => Carbon::parse(
+                    $row->assigned_at
+                )->utc()->toIso8601String(),
+                'due_date' => $row->due_date
+                    ? Carbon::parse($row->due_date)
+                        ->utc()
+                        ->toIso8601String()
+                    : null,
+            ]
+        );
+
+        return $this->success(
+            $paginator->items(),
+            null,
+            200,
+            $this->paginationMeta($paginator)
+        );
+    }
+
     public function store(
         StoreAuditorAssignmentRequest $request,
         int $id
     ): JsonResponse {
+        $user = $request->user();
+
+        if ($user === null) {
+            return $this->error(
+                'Autentikasi diperlukan',
+                [],
+                401
+            );
+        }
+
+        if ($user->role !== 'admin') {
+            return $this->error(
+                'Akses ditolak',
+                [],
+                403
+            );
+        }
+
         $data = $request->validated();
-        $actorId = auth()->id();
+        $actorId = (int) $user->getAuthIdentifier();
 
         $result = DB::transaction(function () use (
             $data,
@@ -143,6 +251,24 @@ class AuditorAssignmentController extends ApiController
         UpdateAuditorAssignmentRequest $request,
         int $id
     ): JsonResponse {
+        $user = $request->user();
+
+        if ($user === null) {
+            return $this->error(
+                'Autentikasi diperlukan',
+                [],
+                401
+            );
+        }
+
+        if (! in_array($user->role, ['admin', 'auditor'], true)) {
+            return $this->error(
+                'Akses ditolak',
+                [],
+                403
+            );
+        }
+
         $data = $request->validated();
 
         if ($data === []) {
@@ -153,12 +279,14 @@ class AuditorAssignmentController extends ApiController
             );
         }
 
-        $actorId = auth()->id();
+        $actorId = (int) $user->getAuthIdentifier();
+        $actorRole = $user->role;
 
         $result = DB::transaction(function () use (
             $data,
             $id,
-            $actorId
+            $actorId,
+            $actorRole
         ): array {
             $assignment = AuditorAssignment::query()
                 ->whereKey($id)
@@ -171,6 +299,27 @@ class AuditorAssignmentController extends ApiController
                     'message' => 'Penugasan tidak ditemukan',
                     'status' => 404,
                 ];
+            }
+
+            if ($actorRole === 'auditor') {
+                if ((int) $assignment->auditor_id !== $actorId) {
+                    return [
+                        'error' => true,
+                        'message' => 'Penugasan bukan milik auditor',
+                        'status' => 403,
+                    ];
+                }
+
+                $canStartOwnAssignment = count($data) === 1
+                    && ($data['status'] ?? null) === 'IN_PROGRESS';
+
+                if (! $canStartOwnAssignment) {
+                    return [
+                        'error' => true,
+                        'message' => 'Auditor hanya dapat memulai tugas miliknya',
+                        'status' => 403,
+                    ];
+                }
             }
 
             if ($assignment->status === 'COMPLETED') {

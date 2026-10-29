@@ -10,6 +10,23 @@ class EvaluationCriterionController extends ApiController
 {
     public function index(Request $request)
     {
+        $user = $request->user();
+
+        if ($user === null) {
+            return $this->error(
+                'Autentikasi diperlukan',
+                [],
+                401
+            );
+        }
+
+        if (! in_array($user->role, ['admin', 'auditor'], true)) {
+            return $this->error(
+                'Akses ditolak',
+                [],
+                403
+            );
+        }
         $filters = $request->validate([
             'evaluation_type' => ['sometimes', 'nullable', Rule::in(['HUMAN', 'AI'])],
             'is_active' => [
@@ -45,6 +62,23 @@ class EvaluationCriterionController extends ApiController
 
     public function store(Request $request)
     {
+        $user = $request->user();
+
+        if ($user === null) {
+            return $this->error(
+                'Autentikasi diperlukan',
+                [],
+                401
+            );
+        }
+
+        if ($user->role !== 'admin') {
+            return $this->error(
+                'Akses ditolak',
+                [],
+                403
+            );
+        }
         $data = $request->validate([
             'name' => 'required|string|max:255',
             'evaluation_type' => ['sometimes', 'nullable', Rule::in(['HUMAN', 'AI'])],
@@ -67,8 +101,35 @@ class EvaluationCriterionController extends ApiController
 
     public function update(
         Request $request,
-        EvaluationCriterion $criterion
+        int $id
     ) {
+        $user = $request->user();
+
+        if ($user === null) {
+            return $this->error(
+                'Autentikasi diperlukan',
+                [],
+                401
+            );
+        }
+
+        if ($user->role !== 'admin') {
+            return $this->error(
+                'Akses ditolak',
+                [],
+                403
+            );
+        }
+        $criterion = EvaluationCriterion::query()->find($id);
+
+        if ($criterion === null) {
+            return $this->error(
+                'Kriteria tidak ditemukan',
+                [],
+                404
+            );
+        }
+
         $data = $request->validate([
             'name' => 'sometimes|required|string|max:255',
             'evaluation_type' => ['sometimes', 'nullable', Rule::in(['HUMAN', 'AI'])],

@@ -11,11 +11,20 @@ abstract class ApiFormRequest extends FormRequest
     protected function failedValidation(
         Validator $validator
     ): void {
+        $errors = collect($validator->errors()->toArray())
+            ->flatMap(fn (array $messages, string $field) => collect($messages)
+                ->map(fn (string $message) => [
+                    'field' => $field,
+                    'message' => $message,
+                ]))
+            ->values()
+            ->all();
+
         throw new HttpResponseException(
             response()->json([
                 'success' => false,
-                'message' => 'Data yang diberikan tidak valid',
-                'errors' => $validator->errors(),
+                'message' => 'Data tidak valid.',
+                'errors' => $errors,
             ], 422)
         );
     }

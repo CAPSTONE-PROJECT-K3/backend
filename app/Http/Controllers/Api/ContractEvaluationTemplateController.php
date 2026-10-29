@@ -13,6 +13,23 @@ class ContractEvaluationTemplateController extends ApiController
 {
     public function index(Request $request)
     {
+        $user = $request->user();
+
+        if ($user === null) {
+            return $this->error(
+                'Autentikasi diperlukan',
+                [],
+                401
+            );
+        }
+
+        if (! in_array($user->role, ['admin', 'auditor'], true)) {
+            return $this->error(
+                'Akses ditolak',
+                [],
+                403
+            );
+        }
         $filters = $request->validate([
             'job_type_id' => 'sometimes|integer',
             'is_active' => [
@@ -47,8 +64,36 @@ class ContractEvaluationTemplateController extends ApiController
         return $this->success($data);
     }
 
-    public function show(EvaluationTemplate $evaluationTemplate)
+    public function show(Request $request, int $id)
     {
+        $user = $request->user();
+
+        if ($user === null) {
+            return $this->error(
+                'Autentikasi diperlukan',
+                [],
+                401
+            );
+        }
+
+        if (! in_array($user->role, ['admin', 'auditor'], true)) {
+            return $this->error(
+                'Akses ditolak',
+                [],
+                403
+            );
+        }
+
+        $evaluationTemplate = EvaluationTemplate::query()->find($id);
+
+        if ($evaluationTemplate === null) {
+            return $this->error(
+                'Template evaluasi tidak ditemukan',
+                [],
+                404
+            );
+        }
+
         $evaluationTemplate->load('criteria');
 
         return $this->success($this->templateData($evaluationTemplate));
@@ -56,6 +101,23 @@ class ContractEvaluationTemplateController extends ApiController
 
     public function store(Request $request)
     {
+        $user = $request->user();
+
+        if ($user === null) {
+            return $this->error(
+                'Autentikasi diperlukan',
+                [],
+                401
+            );
+        }
+
+        if ($user->role !== 'admin') {
+            return $this->error(
+                'Akses ditolak',
+                [],
+                403
+            );
+        }
         $data = $request->validate([
             'job_type_id' => [
                 'required',
@@ -146,6 +208,23 @@ class ContractEvaluationTemplateController extends ApiController
 
     public function status(Request $request, string $id): JsonResponse
     {
+        $user = $request->user();
+
+        if ($user === null) {
+            return $this->error(
+                'Autentikasi diperlukan',
+                [],
+                401
+            );
+        }
+
+        if ($user->role !== 'admin') {
+            return $this->error(
+                'Akses ditolak',
+                [],
+                403
+            );
+        }
         $evaluationTemplate = EvaluationTemplate::query()->findOrFail($id);
 
         $data = $request->validate([

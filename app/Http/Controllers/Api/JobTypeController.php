@@ -10,6 +10,27 @@ class JobTypeController extends ApiController
 {
     public function index(Request $request)
     {
+        $user = $request->user();
+
+        if ($user === null) {
+            return $this->error(
+                'Autentikasi diperlukan',
+                [],
+                401
+            );
+        }
+
+        if (! in_array(
+            $user->role,
+            ['admin', 'auditor', 'contractor'],
+            true
+        )) {
+            return $this->error(
+                'Akses ditolak',
+                [],
+                403
+            );
+        }
         $filters = $request->validate([
             'is_active' => [
                 'sometimes',
@@ -18,6 +39,10 @@ class JobTypeController extends ApiController
         ]);
 
         $query = JobType::query();
+
+        if ($user->role === 'contractor') {
+            $query->where('is_active', true);
+        }
 
         if (array_key_exists('is_active', $filters)) {
             $query->where('is_active', $request->boolean('is_active'));
@@ -33,6 +58,23 @@ class JobTypeController extends ApiController
 
     public function store(Request $request)
     {
+        $user = $request->user();
+
+        if ($user === null) {
+            return $this->error(
+                'Autentikasi diperlukan',
+                [],
+                401
+            );
+        }
+
+        if ($user->role !== 'admin') {
+            return $this->error(
+                'Akses ditolak',
+                [],
+                403
+            );
+        }
         $data = $request->validate([
             'name' => 'required|string|max:255',
             'description' => 'nullable|string',
@@ -55,8 +97,35 @@ class JobTypeController extends ApiController
         );
     }
 
-    public function update(Request $request, JobType $jobType)
+    public function update(Request $request, int $id)
     {
+        $user = $request->user();
+
+        if ($user === null) {
+            return $this->error(
+                'Autentikasi diperlukan',
+                [],
+                401
+            );
+        }
+
+        if ($user->role !== 'admin') {
+            return $this->error(
+                'Akses ditolak',
+                [],
+                403
+            );
+        }
+        $jobType = JobType::query()->find($id);
+
+        if ($jobType === null) {
+            return $this->error(
+                'Jenis pekerjaan tidak ditemukan',
+                [],
+                404
+            );
+        }
+
         $data = $request->validate([
             'name' => 'required|string|max:255',
             'description' => 'sometimes|nullable|string',

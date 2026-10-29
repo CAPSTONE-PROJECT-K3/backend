@@ -11,6 +11,23 @@ class AuditorController extends ApiController
 {
     public function index(Request $request)
     {
+        $user = $request->user();
+
+        if ($user === null) {
+            return $this->error(
+                'Autentikasi diperlukan',
+                [],
+                401
+            );
+        }
+
+        if ($user->role !== 'admin') {
+            return $this->error(
+                'Akses ditolak',
+                [],
+                403
+            );
+        }
         $filters = $request->validate([
             'search' => 'sometimes|nullable|string|max:150',
             'is_active' => [
@@ -21,7 +38,12 @@ class AuditorController extends ApiController
             'limit' => 'sometimes|integer|min:1|max:50',
         ]);
 
-        $query = User::query()->where('role', 'auditor');
+        $query = User::query()
+            ->where('role', 'auditor')
+            ->withCount([
+                'auditorAssignments as active_assignments' => fn ($query) => $query
+                    ->whereIn('status', ['PENDING', 'IN_PROGRESS']),
+            ]);
 
         if (! empty($filters['search'])) {
             $search = $filters['search'];
@@ -55,17 +77,61 @@ class AuditorController extends ApiController
         );
     }
 
-    public function show(User $auditor)
+    public function show(Request $request, int $id)
     {
-        if ($auditor->role !== 'auditor') {
+        $user = $request->user();
+
+        if ($user === null) {
+            return $this->error(
+                'Autentikasi diperlukan',
+                [],
+                401
+            );
+        }
+
+        if ($user->role !== 'admin') {
+            return $this->error(
+                'Akses ditolak',
+                [],
+                403
+            );
+        }
+
+        $auditor = User::query()->find($id);
+
+        if ($auditor === null || $auditor->role !== 'auditor') {
             return $this->error('Ahli Lapangan tidak ditemukan.', [], 404);
         }
+
+        $auditor->loadCount([
+            'auditorAssignments as active_assignments' => fn ($query) => $query
+                ->whereIn('status', ['PENDING', 'IN_PROGRESS']),
+            'auditorAssignments as completed_assignments' => fn ($query) => $query
+                ->where('status', 'COMPLETED'),
+        ]);
 
         return $this->success($this->auditorDetailData($auditor));
     }
 
     public function store(Request $request)
     {
+        $user = $request->user();
+
+        if ($user === null) {
+            return $this->error(
+                'Autentikasi diperlukan',
+                [],
+                401
+            );
+        }
+
+        if ($user->role !== 'admin') {
+            return $this->error(
+                'Akses ditolak',
+                [],
+                403
+            );
+        }
         $data = $request->validate([
             'name' => 'required|string|max:255',
             'email' => 'required|email|max:255',
@@ -99,9 +165,28 @@ class AuditorController extends ApiController
         );
     }
 
-    public function update(Request $request, User $auditor)
+    public function update(Request $request, int $id)
     {
-        if ($auditor->role !== 'auditor') {
+        $user = $request->user();
+
+        if ($user === null) {
+            return $this->error(
+                'Autentikasi diperlukan',
+                [],
+                401
+            );
+        }
+
+        if ($user->role !== 'admin') {
+            return $this->error(
+                'Akses ditolak',
+                [],
+                403
+            );
+        }
+        $auditor = User::query()->find($id);
+
+        if ($auditor === null || $auditor->role !== 'auditor') {
             return $this->error('Ahli Lapangan tidak ditemukan.', [], 404);
         }
 
@@ -135,7 +220,7 @@ class AuditorController extends ApiController
             'email' => $auditor->email,
             'phone' => $auditor->phone,
             'is_active' => (bool) $auditor->is_active,
-            'active_assignments' => 0,
+            'active_assignments' => (int) $auditor->active_assignments,
         ];
     }
 
@@ -144,7 +229,7 @@ class AuditorController extends ApiController
         return [
             ...$this->auditorListData($auditor),
             'created_at' => $auditor->created_at?->utc()->toISOString(),
-            'completed_assignments' => 0,
+            'completed_assignments' => (int) $auditor->completed_assignments,
         ];
     }
 
