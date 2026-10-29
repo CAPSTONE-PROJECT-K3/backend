@@ -1,6 +1,7 @@
 
 <?php
 
+use App\Http\Controllers\Api\AiEvaluationController;
 use App\Http\Controllers\Api\AuditorAssignmentController;
 use App\Http\Controllers\Api\AuditorController;
 use App\Http\Controllers\Api\ContractEvaluationTemplateController;
@@ -10,6 +11,9 @@ use App\Http\Controllers\Api\FindingController;
 use App\Http\Controllers\Api\JobTypeController;
 use App\Http\Controllers\Api\VerificationQueueController;
 use Illuminate\Support\Facades\Route;
+
+Route::post('/submissions/{id}/evaluations/ai', AiEvaluationController::class)
+    ->middleware('auth')->whereNumber('id');
 
 Route::get('/evaluation-criteria', [
     EvaluationCriterionController::class, 'index',
