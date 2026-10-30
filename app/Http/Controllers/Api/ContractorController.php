@@ -12,6 +12,17 @@ use Illuminate\Validation\Rule;
 
 class ContractorController extends ApiController
 {
+    public function categories(Request $request): JsonResponse
+    {
+        if ($error = $this->authorizeAdmin($request)) {
+            return $error;
+        }
+
+        return $this->success(DB::table('contractor_categories')
+            ->orderBy('name')
+            ->get(['category_id', 'name']));
+    }
+
     public function index(Request $request): JsonResponse
     {
         if ($error = $this->authorizeAdmin($request)) {

@@ -9,6 +9,9 @@ Semua endpoint memerlukan pengguna terautentikasi dengan role `admin`, mengikuti
 | GET | `/api/contractors/{id}` | Detail kontraktor |
 | PUT/PATCH | `/api/contractors/{id}` | Ubah field yang dikirim |
 | DELETE | `/api/contractors/{id}` | Hapus kontraktor |
+| GET | `/api/contractor-categories` | Daftar kategori untuk dropdown kontraktor |
+
+Daftar kategori diurutkan berdasarkan nama, tanpa pagination, dengan respons `{"success":true,"data":[{"category_id":1,"name":"Konstruksi"}]}`. Jika tabel kategori kosong, `data` berupa `[]`. Endpoint ini hanya membaca kategori yang sudah tersedia pada tabel `contractor_categories`; tidak menambahkan kategori bawaan.
 
 Contoh body POST:
 
