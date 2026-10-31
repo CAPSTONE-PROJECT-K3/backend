@@ -17,5 +17,11 @@ class Contractor extends Model
         'phone',
         'address',
         'region',
+        'is_active',
     ];
+
+    protected function casts(): array
+    {
+        return ['is_active' => 'boolean'];
+    }
 }

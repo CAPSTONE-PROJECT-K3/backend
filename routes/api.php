@@ -14,6 +14,8 @@ use Illuminate\Support\Facades\Route;
 
 Route::apiResource('contractors', ContractorController::class)->parameters(['contractors' => 'id'])->whereNumber('id');
 
+Route::put('/contractors/{id}/status', [ContractorController::class, 'status'])->whereNumber('id');
+
 Route::get('/contractor-categories', [ContractorController::class, 'categories']);
 
 Route::get('/evaluation-criteria', [

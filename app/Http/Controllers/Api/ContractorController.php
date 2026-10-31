@@ -4,9 +4,11 @@ namespace App\Http\Controllers\Api;
 
 use App\Models\Contractor;
 use App\Models\User;
+use Carbon\Carbon;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
@@ -58,7 +60,7 @@ class ContractorController extends ApiController
             $filters['page'] ?? 1
         );
 
-        return $this->success($paginator->getCollection(), meta: $this->paginationMeta($paginator));
+        return $this->success($this->withContractorDetails($paginator->getCollection()), meta: $this->paginationMeta($paginator));
     }
 
     public function store(Request $request): JsonResponse
@@ -70,7 +72,7 @@ class ContractorController extends ApiController
         $data = $request->validate($this->rules());
         $contractor = Contractor::create($data);
 
-        return $this->success($contractor, 'Kontraktor berhasil ditambahkan', 201);
+        return $this->success($this->withContractorDetails(collect([$contractor->fresh()]))->first(), 'Kontraktor berhasil ditambahkan', 201);
     }
 
     public function show(Request $request, int $id): JsonResponse
@@ -85,7 +87,7 @@ class ContractorController extends ApiController
             return $this->error('Kontraktor tidak ditemukan.', [], 404);
         }
 
-        return $this->success($contractor);
+        return $this->success($this->withContractorDetails(collect([$contractor]))->first());
     }
 
     public function update(Request $request, int $id): JsonResponse
@@ -103,7 +105,63 @@ class ContractorController extends ApiController
         $data = $request->validate($this->rules($contractor));
         $contractor->update($data);
 
-        return $this->success($contractor->fresh(), 'Data kontraktor berhasil diperbarui');
+        return $this->success($this->withContractorDetails(collect([$contractor->fresh()]))->first(), 'Data kontraktor berhasil diperbarui');
+    }
+
+    public function status(Request $request, int $id): JsonResponse
+    {
+        if ($error = $this->authorizeAdmin($request)) {
+            return $error;
+        }
+
+        $contractor = Contractor::find($id);
+
+        if ($contractor === null) {
+            return $this->error('Kontraktor tidak ditemukan.', [], 404);
+        }
+
+        $contractor->update($request->validate(['is_active' => 'required|boolean']));
+
+        return $this->success($this->withContractorDetails(collect([$contractor->fresh()]))->first(), 'Status kontraktor berhasil diperbarui');
+    }
+
+    private function withContractorDetails(Collection $contractors): Collection
+    {
+        if ($contractors->isEmpty()) {
+            return $contractors;
+        }
+
+        $categories = DB::table('contractor_categories')
+            ->whereIn('category_id', $contractors->pluck('category_id'))
+            ->pluck('name', 'category_id');
+
+        $qualifications = DB::table('decisions as d')
+            ->join('submissions as s', 's.submission_id', '=', 'd.submission_id')
+            ->leftJoin('contractor_qualifications as q', 'q.decision_id', '=', 'd.decision_id')
+            ->whereIn('s.contractor_id', $contractors->pluck('contractor_id'))
+            ->select('q.*', 's.contractor_id', 'd.decision')
+            ->orderByDesc('d.decided_at')->orderByDesc('d.decision_id')
+            ->get()->unique('contractor_id')->keyBy('contractor_id');
+
+        $now = now();
+
+        return $contractors->map(function (Contractor $contractor) use ($categories, $qualifications, $now): array {
+            $qualification = $qualifications->get($contractor->contractor_id);
+            $current = $qualification !== null && $qualification->qualification_id !== null
+                && in_array($qualification->decision, ['QUALIFIED', 'CONDITIONAL'], true)
+                && ($qualification->valid_from === null || Carbon::parse($qualification->valid_from)->lte($now))
+                && ($qualification->valid_until === null || Carbon::parse($qualification->valid_until)->gte($now));
+
+            $details = $current ? (array) $qualification : null;
+            if ($details !== null) {
+                unset($details['contractor_id'], $details['decision']);
+            }
+
+            return [...$contractor->toArray(),
+                'category_name' => $categories->get($contractor->category_id),
+                'current_qualification' => $details,
+            ];
+        });
     }
 
     public function destroy(Request $request, int $id): JsonResponse

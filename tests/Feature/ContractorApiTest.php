@@ -80,7 +80,73 @@ it('requires admin access for every contractor operation', function (string $met
     ['GET', '/api/contractors'], ['POST', '/api/contractors'],
     ['GET', '/api/contractors/999'], ['PUT', '/api/contractors/999'],
     ['PATCH', '/api/contractors/999'], ['DELETE', '/api/contractors/999'],
+    ['PUT', '/api/contractors/999/status'],
 ]);
+
+it('lets only the status field change through the status endpoint', function () {
+    $this->actingAs(User::factory()->admin()->create());
+    $id = $this->postJson('/api/contractors', ['company_name' => 'PT A'])
+        ->assertCreated()->assertJsonPath('data.is_active', true)->json('data.contractor_id');
+
+    foreach ([false, true] as $active) {
+        $this->putJson("/api/contractors/{$id}/status", ['is_active' => $active, 'company_name' => 'Changed'])
+            ->assertOk()->assertJsonPath('data.is_active', $active)->assertJsonPath('data.company_name', 'PT A');
+        $this->assertDatabaseHas('contractors', ['contractor_id' => $id, 'is_active' => $active]);
+    }
+    foreach ([[], ['is_active' => null], ['is_active' => 'invalid']] as $payload) {
+        $this->putJson("/api/contractors/{$id}/status", $payload)->assertUnprocessable();
+    }
+    $this->putJson('/api/contractors/999/status', ['is_active' => false])->assertNotFound();
+    $this->assertDatabaseHas('contractors', ['contractor_id' => $id, 'is_active' => true]);
+});
+
+it('returns category names and the current qualification from the latest decision', function () {
+    $admin = User::factory()->admin()->create();
+    $this->actingAs($admin);
+    $category = DB::table('contractor_categories')->insertGetId(['name' => 'Konstruksi'], 'category_id');
+    $contractor = Contractor::create(['company_name' => 'PT A', 'category_id' => $category]);
+    $other = Contractor::create(['company_name' => 'PT B']);
+    $job = JobType::create(['name' => 'Konstruksi']);
+    $decisions = [];
+    foreach (['old', 'latest'] as $index => $label) {
+        $submission = DB::table('submissions')->insertGetId([
+            'submission_no' => $label, 'contractor_id' => $contractor->contractor_id,
+            'job_type_id' => $job->job_type_id,
+        ], 'submission_id');
+        $decisions[] = $decision = DB::table('decisions')->insertGetId([
+            'submission_id' => $submission, 'admin_id' => $admin->user_id,
+            'decision' => 'QUALIFIED', 'decided_at' => now()->subDays(2 - $index),
+        ], 'decision_id');
+        DB::table('contractor_qualifications')->insert([
+            'decision_id' => $decision, 'level' => $index === 0 ? 'B' : 'A', 'score' => 90,
+            'valid_from' => now()->subDay(), 'valid_until' => now()->addYear(),
+        ]);
+    }
+
+    $this->getJson('/api/contractors')->assertOk()
+        ->assertJsonPath('data.0.category_name', 'Konstruksi')
+        ->assertJsonPath('data.0.current_qualification.level', 'A')
+        ->assertJsonPath('data.1.category_name', null)
+        ->assertJsonPath('data.1.current_qualification', null);
+    $uri = "/api/contractors/{$contractor->contractor_id}";
+    $this->getJson($uri)->assertOk()->assertJsonPath('data.current_qualification.level', 'A');
+    $this->patchJson($uri, ['phone' => '08123'])->assertOk()
+        ->assertJsonPath('data.category_name', 'Konstruksi')->assertJsonPath('data.current_qualification.level', 'A');
+    $this->putJson("{$uri}/status", ['is_active' => false])->assertOk()
+        ->assertJsonPath('data.current_qualification.level', 'A');
+
+    foreach ([['valid_until' => now()->subHour()], ['valid_until' => now()->addYear(), 'valid_from' => now()->addDay()]] as $dates) {
+        DB::table('contractor_qualifications')->where('decision_id', $decisions[1])->update($dates);
+        $this->getJson($uri)->assertOk()->assertJsonPath('data.current_qualification', null);
+    }
+    DB::table('contractor_qualifications')->where('decision_id', $decisions[1])->update(['valid_from' => null, 'valid_until' => null]);
+    $this->getJson($uri)->assertOk()->assertJsonPath('data.current_qualification.level', 'A');
+    DB::table('decisions')->where('decision_id', $decisions[1])->update(['decision' => 'REJECTED']);
+    $this->getJson($uri)->assertOk()->assertJsonPath('data.current_qualification', null);
+    DB::table('contractor_qualifications')->where('decision_id', $decisions[1])->delete();
+    $this->getJson($uri)->assertOk()->assertJsonPath('data.current_qualification', null);
+    $this->getJson("/api/contractors/{$other->contractor_id}")->assertOk()->assertJsonPath('data.current_qualification', null);
+});
 
 it('returns not found for missing contractors', function (string $method) {
     $this->actingAs(User::factory()->admin()->create())
