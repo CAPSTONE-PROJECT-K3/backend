@@ -222,8 +222,12 @@ class ContractorController extends ApiController
                 : 'sometimes|required|string|max:255',
             'category_id' => 'sometimes|nullable|integer|exists:contractor_categories,category_id',
             'npwp' => ['sometimes', 'nullable', 'string', 'max:255', $uniqueNpwp],
-            'pic_name' => 'sometimes|nullable|string|max:255',
-            'email' => 'sometimes|nullable|email|max:255',
+            'pic_name' => $contractor === null
+                ? 'required|string|max:255'
+                : 'sometimes|required|string|max:255',
+            'email' => $contractor === null
+                ? 'required|email|max:255'
+                : 'sometimes|required|email|max:255',
             'phone' => 'sometimes|nullable|string|max:255',
             'address' => 'sometimes|nullable|string',
             'region' => 'sometimes|nullable|string|max:255',

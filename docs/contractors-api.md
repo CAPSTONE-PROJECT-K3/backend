@@ -29,7 +29,9 @@ Contoh body POST:
 }
 ```
 
-`company_name` wajib saat POST dan tidak boleh kosong saat diubah. Field lain opsional dan boleh `null`. `category_id` harus merujuk kategori yang tersedia. NPWP harus unik; email harus valid. Field string selain alamat dibatasi 255 karakter.
+`company_name`, `pic_name`, dan `email` wajib saat POST. Saat PUT/PATCH, field yang tidak dikirim tetap dipertahankan; ketiga field tersebut tidak boleh kosong atau `null` jika dikirim. Email harus valid dan tidak harus unik.
+
+Kategori (`category_id`), NPWP, telepon, alamat, dan wilayah opsional dan boleh `null`. Jika diisi, `category_id` harus merujuk kategori yang tersedia. NPWP disimpan sebagai string, boleh diedit untuk koreksi salah input, dan harus unik jika diisi; mengirim ulang NPWP milik kontraktor itu sendiri diperbolehkan. Field string selain alamat dibatasi 255 karakter.
 
 Daftar menerima `search` (nama perusahaan, NPWP, atau PIC), `category_id`, `page`, dan `limit` (default 10, maksimum 50). Respons daftar berupa `{"success":true,"data":[...],"meta":{"page":1,"limit":10,"total":0,"total_pages":1}}`.
 
