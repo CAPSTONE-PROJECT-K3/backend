@@ -4,6 +4,7 @@
 use App\Http\Controllers\Api\AuditorAssignmentController;
 use App\Http\Controllers\Api\AuditorController;
 use App\Http\Controllers\Api\ContractEvaluationTemplateController;
+use App\Http\Controllers\Api\ContractorController;
 use App\Http\Controllers\Api\DocumentRequirementController;
 use App\Http\Controllers\Api\DocumentTypeController;
 use App\Http\Controllers\Api\EvaluationController;
@@ -12,6 +13,12 @@ use App\Http\Controllers\Api\FindingController;
 use App\Http\Controllers\Api\JobTypeController;
 use App\Http\Controllers\Api\VerificationQueueController;
 use Illuminate\Support\Facades\Route;
+
+Route::apiResource('contractors', ContractorController::class)->parameters(['contractors' => 'id'])->whereNumber('id');
+
+Route::put('/contractors/{id}/status', [ContractorController::class, 'status'])->whereNumber('id');
+
+Route::get('/contractor-categories', [ContractorController::class, 'categories']);
 
 Route::get('/evaluation-criteria', [
     EvaluationCriterionController::class, 'index',
