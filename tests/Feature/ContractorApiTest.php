@@ -24,28 +24,20 @@ it('lets an admin create read update and delete a contractor', function () {
     $this->getJson("/api/contractors/{$id}")->assertOk()->assertJsonPath('data.npwp', $payload['npwp']);
     $this->putJson("/api/contractors/{$id}", [...$payload, 'company_name' => 'PT Baru'])
         ->assertOk()->assertJsonPath('data.company_name', 'PT Baru');
-    $this->patchJson("/api/contractors/{$id}", ['phone' => null])
-        ->assertOk()->assertJsonPath('data.phone', null)->assertJsonPath('data.company_name', 'PT Baru');
-    $this->assertDatabaseHas('contractors', ['contractor_id' => $id, 'phone' => null, 'npwp' => $payload['npwp']]);
+    $this->patchJson("/api/contractors/{$id}", ['address' => null])
+        ->assertOk()->assertJsonPath('data.address', null)->assertJsonPath('data.company_name', 'PT Baru');
+    $this->assertDatabaseHas('contractors', ['contractor_id' => $id, 'address' => null, 'npwp' => $payload['npwp']]);
     $this->deleteJson("/api/contractors/{$id}")->assertOk()->assertJsonPath('data', null);
     $this->assertDatabaseMissing('contractors', ['contractor_id' => $id]);
 });
 
-it('supports minimal creation and nullable optional fields', function () {
+it('requires form fields on creation and rejects clearing them on update', function (string $field) {
     $this->actingAs(User::factory()->admin()->create());
-    foreach ([[], ['category_id' => null, 'npwp' => null, 'phone' => null]] as $optional) {
-        $id = $this->postJson('/api/contractors', [
-            'company_name' => 'PT A', 'pic_name' => 'Budi', 'email' => 'kontak@example.com', ...$optional,
-        ])->assertCreated()->json('data.contractor_id');
-        $this->assertDatabaseHas('contractors', [
-            'contractor_id' => $id, 'category_id' => null, 'npwp' => null, 'phone' => null,
-        ]);
-    }
-});
-
-it('requires pic and email on creation and rejects clearing them on update', function (string $field) {
-    $this->actingAs(User::factory()->admin()->create());
-    $payload = ['company_name' => 'PT A', 'pic_name' => 'Budi', 'email' => 'kontak@example.com'];
+    $category = DB::table('contractor_categories')->insertGetId(['name' => 'Konstruksi'], 'category_id');
+    $payload = [
+        'company_name' => 'PT A', 'category_id' => $category, 'npwp' => '00123',
+        'pic_name' => 'Budi', 'email' => 'kontak@example.com', 'phone' => '08123',
+    ];
     $missing = $payload;
     unset($missing[$field]);
     $this->postJson('/api/contractors', $missing)->assertUnprocessable()
@@ -54,7 +46,7 @@ it('requires pic and email on creation and rejects clearing them on update', fun
 
     $id = $this->postJson('/api/contractors', $payload)->assertCreated()->json('data.contractor_id');
     foreach ([null, '', '   '] as $empty) {
-        $this->postJson('/api/contractors', [...$payload, $field => $empty])->assertUnprocessable()
+        $this->postJson('/api/contractors', [...$payload, 'npwp' => '00999', $field => $empty])->assertUnprocessable()
             ->assertJsonPath('errors.0.field', $field);
         foreach (['PUT', 'PATCH'] as $method) {
             $this->json($method, "/api/contractors/{$id}", [$field => $empty])->assertUnprocessable()
@@ -66,23 +58,29 @@ it('requires pic and email on creation and rejects clearing them on update', fun
     $this->patchJson("/api/contractors/{$id}", ['pic_name' => 'Siti', 'email' => 'siti@example.com'])->assertOk()
         ->assertJsonPath('data.pic_name', 'Siti')->assertJsonPath('data.email', 'siti@example.com');
     $this->assertDatabaseHas('contractors', ['contractor_id' => $id, 'pic_name' => 'Siti', 'email' => 'siti@example.com']);
-})->with(['pic_name', 'email']);
+})->with(['company_name', 'category_id', 'npwp', 'pic_name', 'email', 'phone']);
 
-it('allows correcting and clearing npwp and optional contractor fields', function () {
+it('keeps npwp immutable while accepting the unchanged value and partial updates', function () {
     $this->actingAs(User::factory()->admin()->create());
     $category = DB::table('contractor_categories')->insertGetId(['name' => 'Konstruksi'], 'category_id');
-    $id = $this->postJson('/api/contractors', [
+    $payload = [
         'company_name' => 'PT A', 'pic_name' => 'Budi', 'email' => 'kontak@example.com',
         'category_id' => $category, 'npwp' => '00123', 'phone' => '08123',
-    ])->assertCreated()->json('data.contractor_id');
-    foreach (['00456', '00456'] as $npwp) {
-        $this->putJson("/api/contractors/{$id}", ['npwp' => $npwp])->assertOk()
-            ->assertJsonPath('data.npwp', $npwp);
-        $this->assertDatabaseHas('contractors', ['contractor_id' => $id, 'npwp' => $npwp]);
+    ];
+    $id = $this->postJson('/api/contractors', $payload)->assertCreated()
+        ->assertJsonPath('data.npwp', '00123')->json('data.contractor_id');
+    foreach (['PUT', 'PATCH'] as $method) {
+        $this->json($method, "/api/contractors/{$id}", [...$payload, 'company_name' => 'PT Baru'])
+            ->assertOk()->assertJsonPath('data.npwp', '00123')->assertJsonPath('data.company_name', 'PT Baru');
+        $this->json($method, "/api/contractors/{$id}", ['npwp' => '00456', 'company_name' => 'Rejected'])
+            ->assertUnprocessable()->assertJsonPath('errors.0.field', 'npwp');
+        $this->json($method, "/api/contractors/{$id}", ['phone' => '08999', 'address' => null, 'region' => null])
+            ->assertOk()->assertJsonPath('data.phone', '08999')->assertJsonPath('data.npwp', '00123');
     }
-    $this->patchJson("/api/contractors/{$id}", ['category_id' => null, 'npwp' => null, 'phone' => null])->assertOk()
-        ->assertJsonPath('data.category_id', null)->assertJsonPath('data.npwp', null)->assertJsonPath('data.phone', null);
-    $this->assertDatabaseHas('contractors', ['contractor_id' => $id, 'category_id' => null, 'npwp' => null, 'phone' => null]);
+    $this->assertDatabaseHas('contractors', [
+        'contractor_id' => $id, 'company_name' => 'PT Baru', 'category_id' => $category,
+        'npwp' => '00123', 'phone' => '08999', 'address' => null, 'region' => null,
+    ]);
 });
 
 it('filters and paginates contractors', function () {
@@ -112,6 +110,8 @@ it('validates contractor input and rejects duplicate npwp', function () {
     $second = Contractor::create(['company_name' => 'PT B', 'npwp' => '456']);
     $this->postJson('/api/contractors', [
         'company_name' => 'PT C', 'pic_name' => 'Budi', 'email' => 'kontak@example.com', 'npwp' => '123',
+        'category_id' => DB::table('contractor_categories')->insertGetId(['name' => 'Konstruksi'], 'category_id'),
+        'phone' => '08123',
     ])
         ->assertUnprocessable()->assertJsonPath('errors.0.field', 'npwp');
     $this->patchJson("/api/contractors/{$second->contractor_id}", ['npwp' => '123'])
@@ -134,8 +134,10 @@ it('requires admin access for every contractor operation', function (string $met
 
 it('lets only the status field change through the status endpoint', function () {
     $this->actingAs(User::factory()->admin()->create());
+    $category = DB::table('contractor_categories')->insertGetId(['name' => 'Konstruksi'], 'category_id');
     $id = $this->postJson('/api/contractors', [
         'company_name' => 'PT A', 'pic_name' => 'Budi', 'email' => 'kontak@example.com',
+        'category_id' => $category, 'npwp' => '00123', 'phone' => '08123',
     ])
         ->assertCreated()->assertJsonPath('data.is_active', true)->json('data.contractor_id');
 

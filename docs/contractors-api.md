@@ -19,7 +19,7 @@ Contoh body POST:
 ```json
 {
   "company_name": "PT Kontraktor Sejahtera",
-  "category_id": null,
+  "category_id": 1,
   "npwp": "1234567890123456",
   "pic_name": "Budi",
   "email": "kontak@example.com",
@@ -29,9 +29,9 @@ Contoh body POST:
 }
 ```
 
-`company_name`, `pic_name`, dan `email` wajib saat POST. Saat PUT/PATCH, field yang tidak dikirim tetap dipertahankan; ketiga field tersebut tidak boleh kosong atau `null` jika dikirim. Email harus valid dan tidak harus unik.
+`company_name`, `category_id`, `npwp`, `pic_name`, `email`, dan `phone` wajib saat POST. Saat PUT/PATCH, field yang tidak dikirim tetap dipertahankan; keenam field tersebut tidak boleh kosong atau `null` jika dikirim. Email harus valid dan tidak harus unik.
 
-Kategori (`category_id`), NPWP, telepon, alamat, dan wilayah opsional dan boleh `null`. Jika diisi, `category_id` harus merujuk kategori yang tersedia. NPWP disimpan sebagai string, boleh diedit untuk koreksi salah input, dan harus unik jika diisi; mengirim ulang NPWP milik kontraktor itu sendiri diperbolehkan. Field string selain alamat dibatasi 255 karakter.
+`category_id` harus merujuk kategori yang tersedia. NPWP disimpan sebagai string dan harus unik. Setelah dibuat, NPWP tidak boleh diubah; mengirim ulang NPWP yang sama saat PUT/PATCH diperbolehkan, sedangkan perubahan ditolak dengan HTTP 422. Alamat dan wilayah opsional dan boleh `null`. Field string selain alamat dibatasi 255 karakter.
 
 Daftar menerima `search` (nama perusahaan, NPWP, atau PIC), `category_id`, `page`, dan `limit` (default 10, maksimum 50). Respons daftar berupa `{"success":true,"data":[...],"meta":{"page":1,"limit":10,"total":0,"total_pages":1}}`.
 

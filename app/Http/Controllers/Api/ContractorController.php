@@ -220,15 +220,21 @@ class ContractorController extends ApiController
             'company_name' => $contractor === null
                 ? 'required|string|max:255'
                 : 'sometimes|required|string|max:255',
-            'category_id' => 'sometimes|nullable|integer|exists:contractor_categories,category_id',
-            'npwp' => ['sometimes', 'nullable', 'string', 'max:255', $uniqueNpwp],
+            'category_id' => $contractor === null
+                ? 'required|integer|exists:contractor_categories,category_id'
+                : 'sometimes|required|integer|exists:contractor_categories,category_id',
+            'npwp' => $contractor === null
+                ? ['required', 'string', 'max:255', $uniqueNpwp]
+                : ['sometimes', 'required', 'string', 'max:255', $uniqueNpwp, Rule::in([$contractor->npwp])],
             'pic_name' => $contractor === null
                 ? 'required|string|max:255'
                 : 'sometimes|required|string|max:255',
             'email' => $contractor === null
                 ? 'required|email|max:255'
                 : 'sometimes|required|email|max:255',
-            'phone' => 'sometimes|nullable|string|max:255',
+            'phone' => $contractor === null
+                ? 'required|string|max:255'
+                : 'sometimes|required|string|max:255',
             'address' => 'sometimes|nullable|string',
             'region' => 'sometimes|nullable|string|max:255',
         ];
