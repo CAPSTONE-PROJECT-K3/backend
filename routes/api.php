@@ -1,8 +1,8 @@
-
 <?php
 
 use App\Http\Controllers\Api\AuditorAssignmentController;
 use App\Http\Controllers\Api\AuditorController;
+use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\ContractEvaluationTemplateController;
 use App\Http\Controllers\Api\ContractorController;
 use App\Http\Controllers\Api\DocumentRequirementController;
@@ -14,132 +14,140 @@ use App\Http\Controllers\Api\JobTypeController;
 use App\Http\Controllers\Api\VerificationQueueController;
 use Illuminate\Support\Facades\Route;
 
-Route::apiResource('contractors', ContractorController::class)->parameters(['contractors' => 'id'])->whereNumber('id');
+Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
 
-Route::put('/contractors/{id}/status', [ContractorController::class, 'status'])->whereNumber('id');
+Route::middleware('auth:api')->group(function () {
+    Route::get('/user', [AuthController::class, 'show']);
+    Route::post('/logout', [AuthController::class, 'logout']);
+    Route::put('/user/password', [AuthController::class, 'password'])->middleware('throttle:6,1');
 
-Route::get('/contractor-categories', [ContractorController::class, 'categories']);
+    Route::apiResource('contractors', ContractorController::class)->parameters(['contractors' => 'id'])->whereNumber('id');
 
-Route::get('/evaluation-criteria', [
-    EvaluationCriterionController::class, 'index',
-]);
+    Route::put('/contractors/{id}/status', [ContractorController::class, 'status'])->whereNumber('id');
 
-Route::post('/evaluation-criteria', [
-    EvaluationCriterionController::class, 'store',
-]);
+    Route::get('/contractor-categories', [ContractorController::class, 'categories']);
 
-Route::put('/evaluation-criteria/{id}', [
-    EvaluationCriterionController::class, 'update',
-]);
+    Route::get('/evaluation-criteria', [
+        EvaluationCriterionController::class, 'index',
+    ]);
 
-Route::get('/job-types', [
-    JobTypeController::class, 'index',
-]);
+    Route::post('/evaluation-criteria', [
+        EvaluationCriterionController::class, 'store',
+    ]);
 
-Route::post('/job-types', [
-    JobTypeController::class, 'store',
-]);
+    Route::put('/evaluation-criteria/{id}', [
+        EvaluationCriterionController::class, 'update',
+    ]);
 
-Route::put('/job-types/{id}', [
-    JobTypeController::class, 'update',
-]);
+    Route::get('/job-types', [
+        JobTypeController::class, 'index',
+    ]);
 
-Route::get('/evaluation-templates', [
-    ContractEvaluationTemplateController::class, 'index',
-]);
+    Route::post('/job-types', [
+        JobTypeController::class, 'store',
+    ]);
 
-Route::post('/evaluation-templates', [
-    ContractEvaluationTemplateController::class, 'store',
-]);
+    Route::put('/job-types/{id}', [
+        JobTypeController::class, 'update',
+    ]);
 
-Route::get('/evaluation-templates/{id}', [
-    ContractEvaluationTemplateController::class, 'show',
-]);
+    Route::get('/evaluation-templates', [
+        ContractEvaluationTemplateController::class, 'index',
+    ]);
 
-Route::put('/evaluation-templates/{id}/status', [
-    ContractEvaluationTemplateController::class, 'status',
-]);
+    Route::post('/evaluation-templates', [
+        ContractEvaluationTemplateController::class, 'store',
+    ]);
 
-Route::get('/auditors', [
-    AuditorController::class, 'index',
-]);
+    Route::get('/evaluation-templates/{id}', [
+        ContractEvaluationTemplateController::class, 'show',
+    ]);
 
-Route::post('/auditors', [
-    AuditorController::class, 'store',
-]);
+    Route::put('/evaluation-templates/{id}/status', [
+        ContractEvaluationTemplateController::class, 'status',
+    ]);
 
-Route::get('/auditors/{id}', [
-    AuditorController::class, 'show',
-]);
+    Route::get('/auditors', [
+        AuditorController::class, 'index',
+    ]);
 
-Route::put('/auditors/{id}', [
-    AuditorController::class, 'update',
-]);
+    Route::post('/auditors', [
+        AuditorController::class, 'store',
+    ]);
 
-Route::put('/assignments/{id}', [
-    AuditorAssignmentController::class, 'update',
-]);
+    Route::get('/auditors/{id}', [
+        AuditorController::class, 'show',
+    ]);
 
-Route::get('/verification/queue', [
-    VerificationQueueController::class, 'index',
-]);
+    Route::put('/auditors/{id}', [
+        AuditorController::class, 'update',
+    ]);
 
-Route::post('/submissions/{id}/assignments', [
-    AuditorAssignmentController::class, 'store',
-]);
+    Route::put('/assignments/{id}', [
+        AuditorAssignmentController::class, 'update',
+    ]);
 
-Route::get('/assignments/me', [
-    AuditorAssignmentController::class, 'indexMine',
-]);
+    Route::get('/verification/queue', [
+        VerificationQueueController::class, 'index',
+    ]);
 
-Route::get('/evaluations/{id}', [
-    EvaluationController::class, 'show',
-]);
+    Route::post('/submissions/{id}/assignments', [
+        AuditorAssignmentController::class, 'store',
+    ]);
 
-Route::put('/evaluations/{id}/approve', [
-    EvaluationController::class, 'approve',
-]);
+    Route::get('/assignments/me', [
+        AuditorAssignmentController::class, 'indexMine',
+    ]);
 
-Route::put('/evaluations/{id}/complete', [
-    EvaluationController::class, 'completeManual',
-]);
+    Route::get('/evaluations/{id}', [
+        EvaluationController::class, 'show',
+    ]);
 
-Route::get('/submissions/{id}/evaluations', [
-    EvaluationController::class, 'indexBySubmission',
-]);
+    Route::put('/evaluations/{id}/approve', [
+        EvaluationController::class, 'approve',
+    ]);
 
-Route::post('/submissions/{id}/findings', [
-    FindingController::class, 'store',
-]);
+    Route::put('/evaluations/{id}/complete', [
+        EvaluationController::class, 'completeManual',
+    ]);
 
-Route::get('/submissions/{id}/findings', [
-    FindingController::class, 'index',
-]);
+    Route::get('/submissions/{id}/evaluations', [
+        EvaluationController::class, 'indexBySubmission',
+    ]);
 
-Route::post('/submissions/{id}/evaluations/manual', [
-    EvaluationController::class, 'storeManual',
-]);
+    Route::post('/submissions/{id}/findings', [
+        FindingController::class, 'store',
+    ]);
 
-Route::put('/evaluations/{id}', [
-    EvaluationController::class, 'updateManual',
-]);
+    Route::get('/submissions/{id}/findings', [
+        FindingController::class, 'index',
+    ]);
 
-Route::get('/document-types', [
-    DocumentTypeController::class, 'index',
-]);
+    Route::post('/submissions/{id}/evaluations/manual', [
+        EvaluationController::class, 'storeManual',
+    ]);
 
-Route::post('/document-types', [
-    DocumentTypeController::class, 'store',
-]);
+    Route::put('/evaluations/{id}', [
+        EvaluationController::class, 'updateManual',
+    ]);
 
-Route::put('/document-types/{id}', [
-    DocumentTypeController::class, 'update',
-]);
+    Route::get('/document-types', [
+        DocumentTypeController::class, 'index',
+    ]);
 
-Route::get('/job-types/{id}/document-requirements', [
-    DocumentRequirementController::class, 'index',
-]);
+    Route::post('/document-types', [
+        DocumentTypeController::class, 'store',
+    ]);
 
-Route::put('/job-types/{id}/document-requirements', [
-    DocumentRequirementController::class, 'update',
-]);
+    Route::put('/document-types/{id}', [
+        DocumentTypeController::class, 'update',
+    ]);
+
+    Route::get('/job-types/{id}/document-requirements', [
+        DocumentRequirementController::class, 'index',
+    ]);
+
+    Route::put('/job-types/{id}/document-requirements', [
+        DocumentRequirementController::class, 'update',
+    ]);
+});
