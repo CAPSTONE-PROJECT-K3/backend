@@ -5,6 +5,8 @@ use App\Http\Controllers\Api\AuditorAssignmentController;
 use App\Http\Controllers\Api\AuditorController;
 use App\Http\Controllers\Api\ContractEvaluationTemplateController;
 use App\Http\Controllers\Api\ContractorController;
+use App\Http\Controllers\Api\DocumentRequirementController;
+use App\Http\Controllers\Api\DocumentTypeController;
 use App\Http\Controllers\Api\EvaluationController;
 use App\Http\Controllers\Api\EvaluationCriterionController;
 use App\Http\Controllers\Api\FindingController;
@@ -120,4 +122,24 @@ Route::post('/submissions/{id}/evaluations/manual', [
 
 Route::put('/evaluations/{id}', [
     EvaluationController::class, 'updateManual',
+]);
+
+Route::get('/document-types', [
+    DocumentTypeController::class, 'index',
+]);
+
+Route::post('/document-types', [
+    DocumentTypeController::class, 'store',
+]);
+
+Route::put('/document-types/{id}', [
+    DocumentTypeController::class, 'update',
+]);
+
+Route::get('/job-types/{id}/document-requirements', [
+    DocumentRequirementController::class, 'index',
+]);
+
+Route::put('/job-types/{id}/document-requirements', [
+    DocumentRequirementController::class, 'update',
 ]);
