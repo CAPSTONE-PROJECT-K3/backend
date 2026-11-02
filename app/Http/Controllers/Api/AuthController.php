@@ -4,8 +4,8 @@ namespace App\Http\Controllers\Api;
 
 use App\Models\Contractor;
 use App\Models\User;
+use App\Rules\BcryptPassword;
 use App\Services\JwtTokenService;
-use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -22,7 +22,7 @@ class AuthController extends ApiController
         ]);
 
         return DB::transaction(function () use ($data, $tokens): JsonResponse {
-            $user = User::with('role')->whereRaw('LOWER(email) = ?', [strtolower($data['email'])])
+            $user = User::with('role')->whereRaw('LOWER(email) = LOWER(?)', [$data['email']])
                 ->lockForUpdate()->first();
 
             if ($user === null || strlen($data['password']) > 72 || ! Hash::check($data['password'], $user->password_hash)
@@ -59,12 +59,7 @@ class AuthController extends ApiController
             'current_password' => 'required|string|max:255',
             'password' => [
                 'bail', 'required', 'string', 'min:6', 'max:72', 'confirmed', 'different:current_password',
-                function (string $attribute, string $value, Closure $fail): void {
-                    // Bcrypt truncates after 72 bytes and rejects null bytes.
-                    if (strlen($value) > 72 || str_contains($value, "\0")) {
-                        $fail('Password maksimal 72 byte dan tidak boleh mengandung karakter null.');
-                    }
-                },
+                new BcryptPassword,
             ],
             'password_confirmation' => 'required|string|max:255',
         ]);

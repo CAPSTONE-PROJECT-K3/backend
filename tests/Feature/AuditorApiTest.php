@@ -3,6 +3,8 @@
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 
 uses(RefreshDatabase::class);
 
@@ -98,4 +100,84 @@ it('rejects duplicate auditor email with conflict', function () {
         ->assertStatus(409)
         ->assertJsonPath('success', false)
         ->assertJsonPath('errors.0.field', 'email');
+});
+
+it('rejects passwords that bcrypt cannot safely store', function (mixed $password) {
+    $this->postJson('/api/auditors', [
+        'name' => 'Invalid Password',
+        'email' => 'invalid-password@example.com',
+        'password' => $password,
+    ])->assertUnprocessable()->assertJsonFragment(['field' => 'password']);
+
+    $this->assertDatabaseMissing('users', ['email' => 'invalid-password@example.com']);
+})->with([
+    [str_repeat('a', 73)],
+    [str_repeat('é', 37)],
+    ["password\0invalid"],
+    [['invalid']],
+]);
+
+it('allows a password of exactly 72 bytes and logs in with that password', function (string $password) {
+    config(['jwt.secret' => str_repeat('test-secret-', 4)]);
+    $response = $this->postJson('/api/auditors', [
+        'name' => 'Valid Password',
+        'email' => 'valid-password@example.com',
+        'password' => $password,
+    ])->assertCreated();
+
+    app('auth')->forgetGuards();
+    $this->postJson('/api/login', [
+        'email' => 'valid-password@example.com',
+        'password' => $password,
+    ])->assertOk()->assertJsonPath('data.user.id', $response->json('data.user_id'));
+})->with([str_repeat('a', 72), str_repeat('é', 36)]);
+
+it('rejects case variants of an existing email across all roles', function (string $existingEmail, string $newEmail) {
+    User::factory()->create(['email' => $existingEmail]);
+
+    $this->postJson('/api/auditors', [
+        'name' => 'Duplicate Email',
+        'email' => $newEmail,
+        'password' => 'Passw0rd!',
+    ])->assertStatus(409)->assertJsonPath('errors.0.field', 'email');
+
+    $this->assertDatabaseCount('users', 2);
+})->with([
+    ['existing@example.com', 'EXISTING@example.com'],
+    ['LEGACY@example.com', 'legacy@example.com'],
+]);
+
+it('normalizes new auditor emails and accepts mixed case at login', function () {
+    config(['jwt.secret' => str_repeat('test-secret-', 4)]);
+    $response = $this->postJson('/api/auditors', [
+        'name' => 'Normalized Email',
+        'email' => 'New.Auditor@EXAMPLE.COM',
+        'password' => 'Passw0rd!',
+    ])->assertCreated()->assertJsonPath('data.email', 'new.auditor@example.com');
+
+    $this->assertDatabaseHas('users', ['email' => 'new.auditor@example.com']);
+    app('auth')->forgetGuards();
+    $this->postJson('/api/login', [
+        'email' => 'NEW.AUDITOR@example.com',
+        'password' => 'Passw0rd!',
+    ])->assertOk()->assertJsonPath('data.user.id', $response->json('data.user_id'));
+});
+
+it('returns a conflict if an email is taken after the availability check', function () {
+    Event::listen('eloquent.creating: '.User::class, function (User $user): void {
+        if ($user->email === 'race@example.com') {
+            DB::table('users')->insert([
+                ...$user->getAttributes(),
+                'email' => 'RACE@example.com',
+            ]);
+        }
+    });
+
+    $this->postJson('/api/auditors', [
+        'name' => 'Concurrent Email',
+        'email' => 'race@example.com',
+        'password' => 'Passw0rd!',
+    ])->assertStatus(409)->assertJsonPath('errors.0.field', 'email');
+
+    $this->assertDatabaseCount('users', 1);
 });
