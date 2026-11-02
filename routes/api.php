@@ -11,12 +11,19 @@ use App\Http\Controllers\Api\EvaluationController;
 use App\Http\Controllers\Api\EvaluationCriterionController;
 use App\Http\Controllers\Api\FindingController;
 use App\Http\Controllers\Api\JobTypeController;
+use App\Http\Controllers\Api\NotificationController;
+use App\Http\Controllers\Api\ReportController;
 use App\Http\Controllers\Api\VerificationQueueController;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
 
 Route::middleware('auth:api')->group(function () {
+    Route::get('/notifications', [NotificationController::class, 'index']);
+    Route::put('/notifications/read-all', [NotificationController::class, 'readAll']);
+    Route::put('/notifications/{id}/read', [NotificationController::class, 'read'])->whereNumber('id');
+    Route::get('/reports/evaluations/export', [ReportController::class, 'export'])->middleware('throttle:6,1');
+
     Route::get('/user', [AuthController::class, 'show']);
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::put('/user/password', [AuthController::class, 'password'])->middleware('throttle:6,1');
