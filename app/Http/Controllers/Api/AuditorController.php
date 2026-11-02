@@ -4,7 +4,10 @@ namespace App\Http\Controllers\Api;
 
 use App\Models\Role;
 use App\Models\User;
+use App\Rules\BcryptPassword;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 
@@ -138,11 +141,13 @@ class AuditorController extends ApiController
             'name' => 'required|string|max:255',
             'email' => 'required|email|max:255',
             'phone' => 'sometimes|nullable|string|max:20',
-            'password' => 'required|string|min:8',
+            'password' => ['bail', 'required', 'string', 'min:8', 'max:72', new BcryptPassword],
             'is_active' => 'prohibited',
         ]);
 
-        if (User::where('email', $data['email'])->exists()) {
+        $data['email'] = strtolower($data['email']);
+
+        if (User::whereRaw('LOWER(email) = LOWER(?)', [$data['email']])->exists()) {
             return $this->error(
                 'Email sudah terdaftar.',
                 [['field' => 'email', 'message' => 'Email sudah terdaftar.']],
@@ -150,15 +155,23 @@ class AuditorController extends ApiController
             );
         }
 
-        $auditor = User::create([
-            'name' => $data['name'],
-            'email' => $data['email'],
-            'phone' => $data['phone'] ?? null,
-            'password_hash' => Hash::make($data['password']),
-            'role_id' => Role::where('name', 'auditor')->firstOrFail()->id_role,
-            'contractor_id' => null,
-            'is_active' => true,
-        ]);
+        try {
+            $auditor = DB::transaction(fn () => User::create([
+                'name' => $data['name'],
+                'email' => $data['email'],
+                'phone' => $data['phone'] ?? null,
+                'password_hash' => Hash::make($data['password']),
+                'role_id' => Role::where('name', 'auditor')->firstOrFail()->id_role,
+                'contractor_id' => null,
+                'is_active' => true,
+            ]));
+        } catch (UniqueConstraintViolationException $exception) {
+            return $this->error(
+                'Email sudah terdaftar.',
+                [['field' => 'email', 'message' => 'Email sudah terdaftar.']],
+                409
+            );
+        }
 
         return $this->success(
             $this->auditorCreateData($auditor),

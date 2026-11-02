@@ -2,7 +2,9 @@
 
 use App\Models\Role;
 use App\Models\User;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 
@@ -36,4 +38,32 @@ it('can adopt existing tables again without deleting users or changing their rol
     ]);
     expect(Role::where('name', 'auditor')->count())->toBe(1)
         ->and(User::findOrFail($user->user_id)->role->name)->toBe('auditor');
+});
+
+it('enforces case insensitive email uniqueness at the database boundary', function () {
+    User::factory()->create(['email' => 'existing@example.com']);
+
+    expect(fn () => DB::transaction(fn () => User::factory()->create([
+        'email' => 'EXISTING@example.com',
+    ])))->toThrow(UniqueConstraintViolationException::class);
+
+    $this->assertDatabaseCount('users', 1);
+});
+
+it('stops the email index migration without changing conflicting legacy accounts', function () {
+    $migration = require database_path('migrations/2026_11_02_003104_add_case_insensitive_unique_index_to_users_email.php');
+    $migration->down();
+    $first = User::factory()->create(['email' => 'legacy@example.com']);
+    $second = User::factory()->create(['email' => 'LEGACY@example.com']);
+
+    expect(fn () => $migration->up())->toThrow(RuntimeException::class, 'Ada email pengguna yang duplikat');
+
+    foreach ([$first, $second] as $user) {
+        $this->assertDatabaseHas('users', [
+            'user_id' => $user->user_id,
+            'email' => $user->email,
+            'password_hash' => $user->password_hash,
+        ]);
+    }
+    $this->assertDatabaseCount('users', 2);
 });

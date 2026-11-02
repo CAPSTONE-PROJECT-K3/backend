@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class JobType extends Model
 {
@@ -22,7 +24,7 @@ class JobType extends Model
         'is_active' => 'boolean',
     ];
 
-    public function evaluationTemplates()
+    public function evaluationTemplates(): HasMany
     {
         return $this->hasMany(
             EvaluationTemplate::class,
@@ -31,4 +33,13 @@ class JobType extends Model
         );
     }
 
+    public function documentTypes(): BelongsToMany
+    {
+        return $this->belongsToMany(
+            DocumentType::class,
+            'document_requirements',
+            'job_type_id',
+            'document_type_id'
+        )->withPivot('is_required');
+    }
 }
