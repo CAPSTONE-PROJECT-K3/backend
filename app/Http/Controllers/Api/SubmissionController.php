@@ -4,11 +4,13 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Requests\StoreSubmissionRequest;
 use App\Http\Requests\UpdateSubmissionStatusRequest;
+use App\Http\Requests\UploadDocumentVersionRequest;
 use App\Http\Requests\UploadSubmissionDocumentRequest;
 use App\Models\Submission;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -102,17 +104,40 @@ class SubmissionController extends ApiController
 
     public function upload(UploadSubmissionDocumentRequest $request, int $id): JsonResponse
     {
+        return $this->storeDocument($request, $id);
+    }
+
+    public function uploadVersion(UploadDocumentVersionRequest $request, int $documentId): JsonResponse
+    {
+        $document = DB::table('submission_documents')->where('document_id', $documentId)->first();
+        abort_if($document === null, 404, 'Berkas tidak ditemukan');
+
+        return $this->storeDocument($request, $document->submission_id, $documentId);
+    }
+
+    private function storeDocument(UploadSubmissionDocumentRequest $request, int $id, ?int $documentId = null): JsonResponse
+    {
         $path = null;
         $disk = Storage::disk('local');
 
         try {
-            return DB::transaction(function () use ($request, $id, $disk, &$path): JsonResponse {
+            return DB::transaction(function () use ($request, $id, $disk, &$path, $documentId): JsonResponse {
                 $submission = $this->accessible($request)->lockForUpdate()->findOrFail($id);
                 if ($request->user()->role?->name !== 'contractor') {
                     return $this->error('Akses ditolak', [], 403);
                 }
                 if (! in_array($submission->status, ['DRAFT', 'REVISION'], true)) {
                     return $this->error('Berkas hanya dapat diunggah saat draft atau revisi', [], 409);
+                }
+                if ($documentId === null) {
+                    $typeId = $request->validated('document_type_id');
+                    $type = DB::table('document_types')->where('document_type_id', $typeId)->where('is_active', true)->first();
+                    if ($type === null || ! DB::table('document_requirements')->where('job_type_id', $submission->job_type_id)->where('document_type_id', $typeId)->exists()) {
+                        return $this->error('Jenis dokumen tidak termasuk checklist aktif pengajuan');
+                    }
+                    if (DB::table('submission_documents')->where('submission_id', $id)->where('document_type_id', $typeId)->exists()) {
+                        return $this->error('Dokumen sudah ada. Unggah versi baru menggunakan document_id.', [], 409);
+                    }
                 }
                 $file = $request->file('file');
                 $path = $disk->putFile("submissions/{$id}", $file, ['visibility' => 'private']);
@@ -121,20 +146,36 @@ class SubmissionController extends ApiController
 
                     return $this->error('Berkas gagal disimpan. Silakan coba lagi.', [], 503);
                 }
-                $documentId = DB::table('submission_documents')->insertGetId([
-                    'submission_id' => $id,
+                $metadata = [
                     'uploaded_by' => $request->user()->getAuthIdentifier(),
-                    'document_type' => $request->validated('document_type'),
                     'original_name' => Str::limit(basename($file->getClientOriginalName()), 255, ''),
                     'disk' => 'local',
                     'path' => $path,
                     'mime_type' => $file->getMimeType(),
                     'size' => $file->getSize(),
-                    'created_at' => now('UTC'),
                     'updated_at' => now('UTC'),
-                ], 'document_id');
+                ];
+                if ($documentId === null) {
+                    $documentId = DB::table('submission_documents')->insertGetId([
+                        ...$metadata,
+                        'submission_id' => $id,
+                        'document_type_id' => $typeId,
+                        'document_type' => Str::limit($type->name, 100, ''),
+                        'created_at' => now('UTC'),
+                    ], 'document_id');
+                } else {
+                    DB::table('submission_documents')->where('document_id', $documentId)->update($metadata);
+                }
+                DB::table('submission_document_versions')->insert([
+                    ...$metadata,
+                    'document_id' => $documentId,
+                    'version_no' => (DB::table('submission_document_versions')->where('document_id', $documentId)->max('version_no') ?? 0) + 1,
+                    'created_at' => now('UTC'),
+                ]);
                 $document = DB::table('submission_documents')->where('document_id', $documentId)
                     ->first($this->documentColumns());
+
+                $document->latest_version = $this->documentVersions($documentId)->first();
 
                 return $this->success($document, 'Berkas berhasil diunggah', 201);
             });
@@ -146,12 +187,63 @@ class SubmissionController extends ApiController
         }
     }
 
+    public function checklist(Request $request, int $id): JsonResponse
+    {
+        $submission = $this->accessible($request)->findOrFail($id);
+        $documents = DB::table('submission_documents')->where('submission_id', $id)
+            ->orderByDesc('document_id')->get($this->documentColumns())->unique('document_type_id')->keyBy('document_type_id');
+        $versions = DB::table('submission_document_versions')->whereIn('document_id', $documents->pluck('document_id'))
+            ->orderByDesc('version_no')->get($this->versionColumns())->unique('document_id')->keyBy('document_id');
+        $items = DB::table('document_requirements as requirements')
+            ->join('document_types as types', 'types.document_type_id', '=', 'requirements.document_type_id')
+            ->where('requirements.job_type_id', $submission->job_type_id)
+            ->orderBy('types.document_type_id')
+            ->get(['types.document_type_id', 'types.name', 'requirements.is_required'])
+            ->map(function (object $item) use ($documents, $versions): object {
+                $item->is_required = (bool) $item->is_required;
+                $item->submission_document = $documents->get($item->document_type_id);
+                if ($item->submission_document !== null) {
+                    $item->submission_document->latest_version = $versions->get($item->submission_document->document_id);
+                }
+
+                return $item;
+            });
+
+        return $this->success(['submission_id' => $id, 'items' => $items]);
+    }
+
+    public function versions(Request $request, int $documentId): JsonResponse
+    {
+        $document = DB::table('submission_documents')->where('document_id', $documentId)->first();
+        abort_if($document === null, 404, 'Berkas tidak ditemukan');
+        $this->accessible($request)->findOrFail($document->submission_id);
+
+        return $this->success($this->documentVersions($documentId));
+    }
+
+    private function versionColumns(): array
+    {
+        return ['version_id', 'document_id', 'version_no', 'original_name as file_name', 'mime_type', 'size', 'uploaded_by', 'created_at as uploaded_at'];
+    }
+
+    private function documentVersions(int $documentId): Collection
+    {
+        return DB::table('submission_document_versions')->where('document_id', $documentId)
+            ->orderByDesc('version_no')->get($this->versionColumns());
+    }
+
     public function download(Request $request, int $id, int $documentId): StreamedResponse
     {
         $this->accessible($request)->findOrFail($id);
         $document = DB::table('submission_documents')->where('submission_id', $id)
             ->where('document_id', $documentId)->first();
         abort_if($document === null, 404, 'Berkas tidak ditemukan');
+        $filters = $request->validate(['version' => ['sometimes', 'integer', 'min:1']]);
+        if (isset($filters['version'])) {
+            $document = DB::table('submission_document_versions')->where('document_id', $documentId)
+                ->where('version_no', $filters['version'])->first();
+            abort_if($document === null, 404, 'Versi berkas tidak ditemukan');
+        }
         $disk = Storage::disk($document->disk);
         abort_unless($disk->exists($document->path), 404, 'Berkas tidak ditemukan');
 
@@ -170,6 +262,13 @@ class SubmissionController extends ApiController
             }
             if (! DB::table('submission_documents')->where('submission_id', $id)->exists()) {
                 return $this->error('Unggah minimal satu berkas sebelum mengirim pengajuan');
+            }
+            $missing = DB::table('document_requirements')->where('job_type_id', $submission->job_type_id)
+                ->where('is_required', true)
+                ->whereNotIn('document_type_id', DB::table('submission_documents')->where('submission_id', $id)->whereNotNull('document_type_id')->select('document_type_id'))
+                ->pluck('document_type_id');
+            if ($missing->isNotEmpty()) {
+                return $this->error('Lengkapi seluruh dokumen wajib sebelum mengirim pengajuan', ['document_type_id' => $missing->all()]);
             }
             $nextStatus = $submission->status === 'REVISION' && DB::table('auditor_assignments')
                 ->where('submission_id', $id)->whereIn('status', ['PENDING', 'IN_PROGRESS'])->exists()
@@ -238,8 +337,11 @@ class SubmissionController extends ApiController
             'status' => $submission->status,
             'current_stage' => $stage,
             'tracking' => $tracking,
-            'history' => DB::table('submission_status_history')->where('submission_id', $id)
-                ->orderBy('changed_at')->orderBy('history_id')->get()
+            'history' => DB::table('submission_status_history as history')
+                ->leftJoin('users', 'users.user_id', '=', 'history.changed_by')
+                ->where('history.submission_id', $id)
+                ->orderBy('history.changed_at')->orderBy('history.history_id')
+                ->get(['history.*', 'users.name as changed_by_name'])
                 ->map(function (object $entry): object {
                     $entry->stage = Submission::stageFor($entry->status);
 
@@ -262,6 +364,6 @@ class SubmissionController extends ApiController
 
     private function documentColumns(): array
     {
-        return ['document_id', 'submission_id', 'document_type', 'original_name', 'mime_type', 'size', 'uploaded_by', 'created_at'];
+        return ['document_id', 'submission_id', 'document_type_id', 'document_type', 'original_name', 'mime_type', 'size', 'uploaded_by', 'created_at'];
     }
 }

@@ -20,6 +20,9 @@ Route::middleware('auth')->group(function (): void {
     Route::post('/submissions', [SubmissionController::class, 'store']);
     Route::get('/submissions/{id}', [SubmissionController::class, 'show']);
     Route::put('/submissions/{id}', [SubmissionController::class, 'update']);
+    Route::get('/submissions/{id}/document-checklist', [SubmissionController::class, 'checklist']);
+    Route::post('/submission-documents/{documentId}/versions', [SubmissionController::class, 'uploadVersion']);
+    Route::get('/submission-documents/{documentId}/versions', [SubmissionController::class, 'versions']);
     Route::post('/submissions/{id}/documents', [SubmissionController::class, 'upload']);
     Route::get('/submissions/{id}/documents/{documentId}/download', [SubmissionController::class, 'download']);
     Route::post('/submissions/{id}/submit', [SubmissionController::class, 'submit']);
