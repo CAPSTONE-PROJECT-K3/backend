@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\AuditController;
 use App\Http\Controllers\Api\AuditorAssignmentController;
 use App\Http\Controllers\Api\AuditorController;
 use App\Http\Controllers\Api\AuthController;
@@ -152,6 +153,17 @@ Route::middleware('auth:api')->group(function () {
         DocumentRequirementController::class, 'update',
     ]);
 
+    Route::get('/audit-logs', [
+        AuditController::class, 'logs',
+    ]);
+
+    Route::get('/audit/scoring/agreement-rate', [
+        AuditController::class, 'agreementRate',
+    ]);
+
+    Route::get('/audit/scoring', [
+        AuditController::class, 'scoring',
+    ]);
     Route::post('/submissions/{id}/decision', [
         FinalDecisionController::class, 'store',
     ])->whereNumber('id');
