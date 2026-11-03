@@ -13,6 +13,9 @@ use App\Http\Controllers\Api\EvaluationCriterionController;
 use App\Http\Controllers\Api\FinalDecisionController;
 use App\Http\Controllers\Api\FindingController;
 use App\Http\Controllers\Api\JobTypeController;
+use App\Http\Controllers\Api\PlagiarismCheckController;
+use App\Http\Controllers\Api\SubmissionController;
+use App\Http\Controllers\Api\SubmissionDocumentController;
 use App\Http\Controllers\Api\VerificationQueueController;
 use Illuminate\Support\Facades\Route;
 
@@ -174,5 +177,73 @@ Route::middleware('auth:api')->group(function () {
 
     Route::get('/contractors/{id}/qualifications', [
         FinalDecisionController::class, 'qualifications',
+    ])->whereNumber('id');
+
+    Route::post('/submissions', [
+        SubmissionController::class, 'store',
+    ]);
+
+    Route::get('/submissions', [
+        SubmissionController::class, 'index',
+    ]);
+
+    Route::get('/submissions/{id}', [
+        SubmissionController::class, 'show',
+    ])->whereNumber('id');
+
+    Route::put('/submissions/{id}', [
+        SubmissionController::class, 'update',
+    ])->whereNumber('id');
+
+    Route::post('/submissions/{id}/documents', [
+        SubmissionDocumentController::class, 'store',
+    ])->whereNumber('id');
+
+    Route::post('/submission-documents/{id}/versions', [
+        SubmissionDocumentController::class, 'storeVersion',
+    ])->whereNumber('id');
+
+    Route::get('/submission-documents/{id}/versions', [
+        SubmissionDocumentController::class, 'versions',
+    ])->whereNumber('id');
+
+    Route::get('/document-versions/{id}/download', [
+        SubmissionDocumentController::class, 'download',
+    ])->whereNumber('id');
+
+    Route::get('/submissions/{id}/document-checklist', [
+        SubmissionDocumentController::class, 'checklist',
+    ])->whereNumber('id');
+
+    Route::put('/submissions/{id}/submit', [
+        SubmissionController::class, 'submit',
+    ])->whereNumber('id');
+
+    Route::get('/submissions/{id}/status-history', [
+        SubmissionController::class, 'statusHistory',
+    ])->whereNumber('id');
+
+    Route::post('/plagiarism-checks', [
+        PlagiarismCheckController::class, 'store',
+    ]);
+
+    Route::get('/plagiarism-checks/{id}', [
+        PlagiarismCheckController::class, 'show',
+    ])->whereNumber('id');
+
+    Route::get('/submissions/{id}/plagiarism-checks', [
+        PlagiarismCheckController::class, 'summary',
+    ])->whereNumber('id');
+
+    Route::post('/submissions/{id}/evaluations/ai', [
+        EvaluationController::class, 'storeAi',
+    ])->whereNumber('id');
+
+    Route::put('/submission-documents/{id}/review', [
+        SubmissionDocumentController::class, 'review',
+    ])->whereNumber('id');
+
+    Route::put('/submissions/{id}/request-revision', [
+        SubmissionController::class, 'requestRevision',
     ])->whereNumber('id');
 });

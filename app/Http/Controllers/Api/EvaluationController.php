@@ -5,22 +5,29 @@ namespace App\Http\Controllers\Api;
 use App\Http\Requests\ApproveAiEvaluationRequest;
 use App\Http\Requests\CompleteManualEvaluationRequest;
 use App\Http\Requests\ShowEvaluationRequest;
+use App\Http\Requests\StoreAiEvaluationRequest;
 use App\Http\Requests\StoreManualEvaluationRequest;
 use App\Http\Requests\UpdateManualEvaluationRequest;
 use App\Models\Evaluation;
 use App\Models\EvaluationDetail;
+use App\Services\AiScoringService;
 use App\Services\FinalScoreCalculator;
 use App\Services\ManualEvaluationService;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
+use LogicException;
+use UnexpectedValueException;
 
 class EvaluationController extends ApiController
 {
     public function __construct(
         private readonly FinalScoreCalculator $finalScoreCalculator,
-        private readonly ManualEvaluationService $manualEvaluationService
+        private readonly ManualEvaluationService $manualEvaluationService,
+        private readonly AiScoringService $aiScoringService
     ) {}
 
     public function storeManual(
@@ -82,6 +89,102 @@ class EvaluationController extends ApiController
             'Penilaian manual berhasil disimpan sebagai draft',
             201
         );
+    }
+
+    public function storeAi(
+        StoreAiEvaluationRequest $request,
+        int $id
+    ): JsonResponse {
+        $user = $request->user();
+
+        if ($user === null) {
+            return $this->error(
+                'Autentikasi diperlukan',
+                [],
+                401
+            );
+        }
+
+        try {
+            $result = $this->aiScoringService->score(
+                $id,
+                $user,
+                $request->validated('template_id')
+            );
+        } catch (
+            ConnectionException|RequestException $exception
+        ) {
+            report($exception);
+
+            return $this->error(
+                'Gagal menghubungi layanan auto-scoring',
+                [],
+                502
+            );
+        } catch (
+            UnexpectedValueException|InvalidArgumentException $exception
+        ) {
+            report($exception);
+
+            return $this->error(
+                'Respons layanan auto-scoring tidak valid',
+                [],
+                502
+            );
+        } catch (LogicException $exception) {
+            report($exception);
+
+            return $this->error(
+                'Layanan auto-scoring tidak tersedia',
+                [],
+                502
+            );
+        }
+
+        if ($result['error']) {
+            return $this->error(
+                $result['message'],
+                [],
+                $result['status']
+            );
+        }
+
+        $evaluation = $result['evaluation'];
+
+        return $this->success([
+            'evaluation_id' => $evaluation->evaluation_id,
+            'submission_id' => $evaluation->submission_id,
+            'template_id' => $evaluation->template_id,
+            'type' => $evaluation->type,
+            'status' => $evaluation->status,
+            'score' => $evaluation->score === null
+                ? null
+                : (float) $evaluation->score,
+            'confidence' => $evaluation->confidence === null
+                ? null
+                : (float) $evaluation->confidence,
+            'recommendation' => $evaluation->recommendation,
+            'model_name' => $evaluation->model_name,
+            'model_version' => $evaluation->model_version,
+            'inference_duration_sec' => $evaluation
+                ->inference_duration_sec === null
+                    ? null
+                    : (float) $evaluation
+                        ->inference_duration_sec,
+            'details' => $evaluation->details
+                ->map(
+                    fn ($detail): array => [
+                        'criterion_id' => $detail->criterion_id,
+                        'name' => $detail->criterion?->name,
+                        'score' => (float) $detail->score,
+                        'weight' => (float) $detail->weight,
+                        'note' => $detail->note,
+                        'risk_flag' => $detail->risk_flag,
+                    ]
+                )
+                ->values()
+                ->all(),
+        ], 'Rekomendasi auto-scoring berhasil dibuat', 201);
     }
 
     public function updateManual(
@@ -492,6 +595,25 @@ class EvaluationController extends ApiController
                 ];
             }
 
+            $submission = DB::table('submissions')
+                ->where(
+                    'submission_id',
+                    $evaluation->submission_id
+                )
+                ->lockForUpdate()
+                ->first([
+                    'contractor_id',
+                    'submission_no',
+                ]);
+
+            if ($submission === null) {
+                return [
+                    'error' => true,
+                    'message' => 'Pengajuan tidak ditemukan',
+                    'status' => 404,
+                ];
+            }
+
             $now = now('UTC');
 
             $evaluation->update([
@@ -509,6 +631,61 @@ class EvaluationController extends ApiController
                     ?? 'Hasil auto-scoring disetujui',
                 'created_at' => $now,
             ]);
+
+            $recipientIds = DB::table('users')
+                ->join(
+                    'roles',
+                    'roles.id_role',
+                    '=',
+                    'users.role_id'
+                )
+                ->where(
+                    'users.contractor_id',
+                    $submission->contractor_id
+                )
+                ->where('users.is_active', true)
+                ->where('roles.name', 'contractor')
+                ->pluck('users.user_id');
+
+            $notificationRows = [];
+            $title = 'Hasil auto-scoring disetujui';
+            $message =
+                'Hasil auto-scoring pengajuan '
+                ."{$submission->submission_no} telah disetujui";
+
+            foreach ($recipientIds as $recipientId) {
+                $notificationRows[] = [
+                    'user_id' => $recipientId,
+                    'submission_id' => $evaluation->submission_id,
+                    'category' => 'EVALUATION_RESULT',
+                    'channel' => 'IN_APP',
+                    'title' => $title,
+                    'message' => $message,
+                    'is_read' => false,
+                    'delivery_status' => 'SENT',
+                    'sent_at' => $now,
+                    'created_at' => $now,
+                ];
+
+                $notificationRows[] = [
+                    'user_id' => $recipientId,
+                    'submission_id' => $evaluation->submission_id,
+                    'category' => 'EVALUATION_RESULT',
+                    'channel' => 'EMAIL',
+                    'title' => $title,
+                    'message' => $message,
+                    'is_read' => false,
+                    'delivery_status' => 'PENDING',
+                    'sent_at' => null,
+                    'created_at' => $now,
+                ];
+            }
+
+            if ($notificationRows !== []) {
+                DB::table('notifications')->insert(
+                    $notificationRows
+                );
+            }
 
             return [
                 'error' => false,
