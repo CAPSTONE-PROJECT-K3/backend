@@ -3,10 +3,13 @@
 namespace App\Http\Controllers\Api;
 
 use App\Models\DocumentType;
+use App\Models\JobType;
+use App\Models\Submission;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class DocumentTypeController extends ApiController
 {
@@ -174,7 +177,31 @@ class DocumentTypeController extends ApiController
         ]);
 
         DB::transaction(
-            function () use ($documentType, $data, $user): void {
+            function () use (&$documentType, $data, $user): void {
+                // Serialize deactivation with changes to document requirements.
+                $documentType = DocumentType::query()->whereKey($documentType->document_type_id)->lockForUpdate()->firstOrFail();
+                if (! $data['is_active'] && DB::table('document_requirements')
+                    ->where('document_type_id', $documentType->document_type_id)->where('is_required', true)->exists()) {
+                    throw ValidationException::withMessages([
+                        'is_active' => 'Dokumen masih menjadi persyaratan wajib. Ubah persyaratannya sebelum menonaktifkan dokumen.',
+                    ]);
+                }
+                if (! $data['is_active']) {
+                    // Lock document types before job types, matching requirement updates.
+                    $jobTypes = JobType::query()->whereIn('job_type_id', DB::table('document_requirements')
+                        ->where('document_type_id', $documentType->document_type_id)->select('job_type_id'))
+                        ->orderBy('job_type_id')->lockForUpdate()->get();
+                    foreach ($jobTypes as $jobType) {
+                        $hasAlternative = $jobType->documentTypes()->where('document_types.is_active', true)
+                            ->where('document_types.document_type_id', '!=', $documentType->document_type_id)->exists();
+                        if (! $hasAlternative && Submission::query()->where('job_type_id', $jobType->job_type_id)
+                            ->whereNotIn('status', ['APPROVED', 'REJECTED'])->exists()) {
+                            throw ValidationException::withMessages([
+                                'is_active' => 'Dokumen ini adalah pilihan unggah aktif terakhir untuk pengajuan berjalan.',
+                            ]);
+                        }
+                    }
+                }
                 $documentType->update($data);
 
                 DB::table('audit_logs')->insert([

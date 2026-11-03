@@ -40,3 +40,15 @@ Submit tetap `POST /submissions/{id}/submit`: minimal satu berkas dan seluruh `i
 Migrasi `2026_11_02_010000_add_submission_document_versions` mempertahankan file dan metadata lama sebagai versi 1. Nama jenis dokumen lama hanya dipetakan jika cocok persis dengan satu master. Dokumen yang belum dapat dipetakan tetap dapat diunduh, tetapi tidak memenuhi checklist wajib. Kolom nama lama dipertahankan. Migrasi ini forward-only untuk menjaga riwayat; jalankan setelah backup database. Migrasi tidak dijalankan otomatis pada database aplikasi oleh perubahan kode ini.
 
 Frontend masih perlu menyesuaikan metode submit, URL/pembacaan tracking, ID numerik navigasi, `changed_by_name`, `document_id` (termasuk menyimpan ID hasil upload pertama), serta status `APPROVED`. Tidak ada alias endpoint PUT submit atau status-history.
+
+## Validasi konfigurasi checklist
+
+Buat/ubah pengajuan mengembalikan 422 pada field `job_type_id` bila checklist tidak memiliki dokumen aktif atau masih memuat dokumen wajib nonaktif. Berlaku juga saat mengganti jenis pekerjaan pada DRAFT/REVISION. Checklist yang hanya berisi dokumen opsional aktif tetap diizinkan; aturan minimal satu berkas saat submit tetap berlaku.
+
+API pengaturan persyaratan hanya menerima jenis dokumen aktif (422 pada `requirements.{index}.document_type_id`). Penonaktifan jenis dokumen yang masih terdaftar sebagai persyaratan wajib ditolak dengan 422 pada `is_active`. Pemeriksaan perubahan persyaratan dan penonaktifan dilakukan di dalam transaksi dengan kunci pada baris jenis dokumen yang sama. Request yang ditolak tidak mengubah data atau menulis audit sukses.
+
+Konfigurasi lama yang sudah konflik tidak diubah otomatis. Admin perlu mengaktifkan kembali dokumen wajib atau mengganti/menghapus persyaratannya sebelum pengajuan dibuat/diubah.
+
+Selama ada pengajuan nonterminal (status selain APPROVED/REJECTED), checklist jenis pekerjaannya tidak boleh dikosongkan dan dokumen opsional aktif terakhir tidak boleh dinonaktifkan. Alternatif nonaktif tidak dihitung. Penggantian dengan checklist aktif tetap diizinkan. Mengosongkan checklist setelah seluruh pengajuan selesai tetap diizinkan; penonaktifan dokumen wajib tetap memerlukan penghapusan/perubahan persyaratan wajib terlebih dahulu.
+
+Validasi checklist saat buat/ubah pengajuan dilakukan di dalam transaksi dengan kunci pada baris `job_types`. Penulis konfigurasi menggunakan kunci yang sama. Jika perlu mengunci keduanya, urutannya `document_types` lalu `job_types`, masing-masing berdasarkan ID, agar perubahan konfigurasi terserialisasi dengan pembuatan/perubahan pengajuan.

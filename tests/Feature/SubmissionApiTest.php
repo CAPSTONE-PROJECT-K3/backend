@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Controllers\Api\SubmissionController;
+use App\Http\Requests\StoreSubmissionRequest;
 use App\Models\DocumentType;
 use App\Models\JobType;
 use App\Models\User;
@@ -9,6 +11,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 
 uses(RefreshDatabase::class);
 
@@ -146,4 +149,88 @@ it('preserves legacy files and only maps unambiguous document type names during 
     foreach ($ids as $index => $documentId) {
         $this->get("/api/submissions/$id/documents/$documentId/download?version=1")->assertDownload("legacy-$index.pdf");
     }
+});
+
+it('rejects creating or moving a submission to an unusable checklist without changing data', function (string $configuration) {
+    $id = $this->actingAs($this->owner)->postJson('/api/submissions', $this->payload)->assertCreated()->json('data.submission_id');
+    $jobType = JobType::create(['name' => 'Unconfigured', 'is_active' => true]);
+    if ($configuration !== 'empty') {
+        $jobType->documentTypes()->attach(DocumentType::factory()->inactive()->create()->document_type_id, ['is_required' => $configuration === 'inactive-required']);
+    }
+    if ($configuration === 'inactive-required') {
+        $jobType->documentTypes()->attach(DocumentType::factory()->create()->document_type_id, ['is_required' => false]);
+    }
+    $payload = [...$this->payload, 'job_type_id' => $jobType->job_type_id];
+    $this->postJson('/api/submissions', $payload)->assertUnprocessable()->assertJsonFragment(['field' => 'job_type_id']);
+    foreach (['DRAFT', 'REVISION'] as $status) {
+        DB::table('submissions')->where('submission_id', $id)->update(['status' => $status]);
+        $this->putJson("/api/submissions/$id", $payload)->assertUnprocessable()->assertJsonFragment(['field' => 'job_type_id']);
+        $this->assertDatabaseHas('submissions', ['submission_id' => $id, 'job_type_id' => $this->payload['job_type_id'], 'status' => $status]);
+    }
+    $this->assertDatabaseCount('submissions', 1);
+    $this->assertDatabaseCount('submission_status_history', 1);
+})->with(['empty', 'inactive-required', 'inactive-optional']);
+
+it('allows creating and changing submissions with an active optional-only checklist', function () {
+    $jobType = JobType::create(['name' => 'Optional checklist', 'is_active' => true]);
+    $jobType->documentTypes()->attach(DocumentType::factory()->create()->document_type_id, ['is_required' => false]);
+    $id = $this->actingAs($this->owner)->postJson('/api/submissions', $this->payload)->assertCreated()->json('data.submission_id');
+    $payload = [...$this->payload, 'job_type_id' => $jobType->job_type_id];
+    $this->putJson("/api/submissions/$id", $payload)->assertOk()->assertJsonPath('data.job_type_id', $jobType->job_type_id);
+    $this->postJson('/api/submissions', $payload)->assertCreated();
+});
+
+it('protects the last upload option until a submission is terminal', function (string $status) {
+    DB::table('document_requirements')->update(['is_required' => false]);
+    $id = $this->actingAs($this->owner)->postJson('/api/submissions', $this->payload)->assertCreated()->json('data.submission_id');
+    DB::table('submissions')->where('submission_id', $id)->update(['status' => $status]);
+    $terminal = in_array($status, ['APPROVED', 'REJECTED'], true);
+    $this->actingAs(User::factory()->admin()->create());
+    $response = $this->putJson("/api/document-types/{$this->documentType->document_type_id}", [
+        'name' => $this->documentType->name, 'requires_expiry' => false, 'is_active' => false,
+    ]);
+    $response->assertStatus($terminal ? 200 : 422);
+    $response = $this->putJson("/api/job-types/{$this->payload['job_type_id']}/document-requirements", ['requirements' => []]);
+    $response->assertStatus($terminal ? 200 : 422);
+    if (! $terminal) {
+        $this->assertDatabaseHas('document_types', ['document_type_id' => $this->documentType->document_type_id, 'is_active' => true]);
+        $this->assertDatabaseHas('document_requirements', ['job_type_id' => $this->payload['job_type_id'], 'document_type_id' => $this->documentType->document_type_id]);
+        $this->assertDatabaseCount('audit_logs', 0);
+    }
+})->with(['DRAFT', 'SUBMITTED', 'DOCUMENT_REVIEW', 'REVISION', 'EVALUATION', 'FINAL_REVIEW', 'APPROVED', 'REJECTED']);
+
+it('allows disabling an optional document while another active upload option remains', function () {
+    DB::table('document_requirements')->update(['is_required' => false]);
+    DB::table('document_requirements')->insert(['job_type_id' => $this->payload['job_type_id'], 'document_type_id' => DocumentType::factory()->create()->document_type_id, 'is_required' => false]);
+    $this->actingAs($this->owner)->postJson('/api/submissions', $this->payload)->assertCreated();
+    $this->actingAs(User::factory()->admin()->create())->putJson("/api/document-types/{$this->documentType->document_type_id}", [
+        'name' => $this->documentType->name, 'requires_expiry' => false, 'is_active' => false,
+    ])->assertOk();
+});
+
+it('rejects disabling the final active optional document even when inactive alternatives remain', function () {
+    DB::table('document_requirements')->update(['is_required' => false]);
+    $other = DocumentType::factory()->create();
+    DB::table('document_requirements')->insert(['job_type_id' => $this->payload['job_type_id'], 'document_type_id' => $other->document_type_id, 'is_required' => false]);
+    $this->actingAs($this->owner)->postJson('/api/submissions', $this->payload)->assertCreated();
+    $this->actingAs(User::factory()->admin()->create());
+    foreach ([$other, $this->documentType] as $index => $document) {
+        $this->putJson("/api/document-types/{$document->document_type_id}", [
+            'name' => $document->name, 'requires_expiry' => false, 'is_active' => false,
+        ])->assertStatus($index === 0 ? 200 : 422);
+    }
+    $this->assertDatabaseHas('document_types', ['document_type_id' => $this->documentType->document_type_id, 'is_active' => true]);
+});
+
+it('checks the checklist inside the submission transaction after request validation', function () {
+    $this->actingAs($this->owner);
+    $request = StoreSubmissionRequest::create('/api/submissions', 'POST', $this->payload);
+    $request->setContainer(app())->setRedirector(app('redirect'));
+    $request->setUserResolver(fn () => $this->owner);
+    $request->validateResolved();
+    DB::table('document_requirements')->delete();
+    expect(fn () => app(SubmissionController::class)->store($request))
+        ->toThrow(ValidationException::class);
+    $this->assertDatabaseCount('submissions', 0);
+    $this->assertDatabaseCount('submission_status_history', 0);
 });

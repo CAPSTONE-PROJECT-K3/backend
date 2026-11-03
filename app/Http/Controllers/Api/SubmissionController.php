@@ -6,6 +6,7 @@ use App\Http\Requests\StoreSubmissionRequest;
 use App\Http\Requests\UpdateSubmissionStatusRequest;
 use App\Http\Requests\UploadDocumentVersionRequest;
 use App\Http\Requests\UploadSubmissionDocumentRequest;
+use App\Models\JobType;
 use App\Models\Submission;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -14,6 +15,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
@@ -60,6 +62,7 @@ class SubmissionController extends ApiController
         }
 
         $submission = DB::transaction(function () use ($request, $user): Submission {
+            $this->validateChecklist($request->integer('job_type_id'));
             $submission = Submission::create([
                 ...$request->validated(),
                 'contractor_id' => $user->contractor_id,
@@ -96,10 +99,30 @@ class SubmissionController extends ApiController
             if (! in_array($submission->status, ['DRAFT', 'REVISION'], true)) {
                 return $this->error('Pengajuan hanya dapat diubah saat draft atau revisi', [], 409);
             }
+            $this->validateChecklist($request->integer('job_type_id'));
             $submission->update($request->validated());
 
             return $this->success($submission->fresh(), 'Pengajuan berhasil diperbarui');
         });
+    }
+
+    private function validateChecklist(int $jobTypeId): void
+    {
+        // Configuration writers acquire this same lock before changing the checklist.
+        $jobType = JobType::query()->lockForUpdate()->findOrFail($jobTypeId);
+        $requirements = DB::table('document_requirements as requirements')
+            ->join('document_types as types', 'types.document_type_id', '=', 'requirements.document_type_id')
+            ->where('requirements.job_type_id', $jobTypeId);
+        if (! $jobType->is_active || ! (clone $requirements)->where('types.is_active', true)->exists()) {
+            throw ValidationException::withMessages([
+                'job_type_id' => 'Jenis pekerjaan harus aktif dan memiliki persyaratan dokumen aktif. Hubungi admin.',
+            ]);
+        }
+        if ((clone $requirements)->where('requirements.is_required', true)->where('types.is_active', false)->exists()) {
+            throw ValidationException::withMessages([
+                'job_type_id' => 'Persyaratan dokumen wajib masih memuat dokumen nonaktif. Hubungi admin.',
+            ]);
+        }
     }
 
     public function upload(UploadSubmissionDocumentRequest $request, int $id): JsonResponse

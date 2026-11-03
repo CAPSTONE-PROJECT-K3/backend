@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\DocumentType;
+use App\Models\JobType;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
@@ -192,4 +193,19 @@ it('forbids an auditor from mutating document types', function () {
     $this->assertDatabaseMissing('document_types', [
         'name' => 'Forbidden Document',
     ]);
+});
+
+it('prevents deactivation while required and allows it after removing the requirement', function () {
+    $jobType = JobType::create(['name' => 'Configured', 'is_active' => true]);
+    $document = DocumentType::factory()->create();
+    $jobType->documentTypes()->attach($document->document_type_id, ['is_required' => true]);
+    $payload = ['name' => 'Updated', 'requires_expiry' => false, 'is_active' => false];
+    $this->actingAs(User::factory()->admin()->create())
+        ->putJson("/api/document-types/{$document->document_type_id}", $payload)
+        ->assertUnprocessable()->assertJsonFragment(['field' => 'is_active']);
+    $this->assertDatabaseHas('document_types', ['document_type_id' => $document->document_type_id, 'name' => $document->name, 'is_active' => true]);
+    $this->assertDatabaseCount('audit_logs', 0);
+    $this->putJson("/api/document-types/{$document->document_type_id}", [...$payload, 'is_active' => true])->assertOk();
+    $this->putJson("/api/job-types/{$jobType->job_type_id}/document-requirements", ['requirements' => []])->assertOk();
+    $this->putJson("/api/document-types/{$document->document_type_id}", $payload)->assertOk()->assertJsonPath('data.is_active', false);
 });
