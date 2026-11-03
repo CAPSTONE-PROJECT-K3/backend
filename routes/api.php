@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\DocumentRequirementController;
 use App\Http\Controllers\Api\DocumentTypeController;
 use App\Http\Controllers\Api\EvaluationController;
 use App\Http\Controllers\Api\EvaluationCriterionController;
+use App\Http\Controllers\Api\FinalDecisionController;
 use App\Http\Controllers\Api\FindingController;
 use App\Http\Controllers\Api\JobTypeController;
 use App\Http\Controllers\Api\VerificationQueueController;
@@ -150,4 +151,16 @@ Route::middleware('auth:api')->group(function () {
     Route::put('/job-types/{id}/document-requirements', [
         DocumentRequirementController::class, 'update',
     ]);
+
+    Route::post('/submissions/{id}/decision', [
+        FinalDecisionController::class, 'store',
+    ])->whereNumber('id');
+
+    Route::get('/submissions/{id}/decision', [
+        FinalDecisionController::class, 'show',
+    ])->whereNumber('id');
+
+    Route::get('/contractors/{id}/qualifications', [
+        FinalDecisionController::class, 'qualifications',
+    ])->whereNumber('id');
 });
