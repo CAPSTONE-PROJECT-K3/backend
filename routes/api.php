@@ -15,7 +15,7 @@ use App\Http\Controllers\Api\SubmissionController;
 use App\Http\Controllers\Api\VerificationQueueController;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware('auth')->group(function (): void {
+Route::middleware('auth:api')->group(function (): void {
     Route::get('/submissions', [SubmissionController::class, 'index']);
     Route::post('/submissions', [SubmissionController::class, 'store']);
     Route::get('/submissions/{id}', [SubmissionController::class, 'show']);

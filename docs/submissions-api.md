@@ -52,3 +52,5 @@ Konfigurasi lama yang sudah konflik tidak diubah otomatis. Admin perlu mengaktif
 Selama ada pengajuan nonterminal (status selain APPROVED/REJECTED), checklist jenis pekerjaannya tidak boleh dikosongkan dan dokumen opsional aktif terakhir tidak boleh dinonaktifkan. Alternatif nonaktif tidak dihitung. Penggantian dengan checklist aktif tetap diizinkan. Mengosongkan checklist setelah seluruh pengajuan selesai tetap diizinkan; penonaktifan dokumen wajib tetap memerlukan penghapusan/perubahan persyaratan wajib terlebih dahulu.
 
 Validasi checklist saat buat/ubah pengajuan dilakukan di dalam transaksi dengan kunci pada baris `job_types`. Penulis konfigurasi menggunakan kunci yang sama. Jika perlu mengunci keduanya, urutannya `document_types` lalu `job_types`, masing-masing berdasarkan ID, agar perubahan konfigurasi terserialisasi dengan pembuatan/perubahan pengajuan.
+
+Jenis pekerjaan hanya boleh diubah saat `DRAFT` dan belum ada dokumen yang diunggah. Perubahan `job_type_id` setelah unggah atau saat `REVISION` ditolak dengan HTTP 409 tanpa mengubah pengajuan maupun berkas. Nama/lokasi proyek tetap dapat diperbarui saat draft/revisi dengan `job_type_id` yang sama.

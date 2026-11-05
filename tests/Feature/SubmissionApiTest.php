@@ -234,3 +234,35 @@ it('checks the checklist inside the submission transaction after request validat
     $this->assertDatabaseCount('submissions', 0);
     $this->assertDatabaseCount('submission_status_history', 0);
 });
+
+it('rejects changing job types after upload or during revision without changing data', function (string $status, bool $upload) {
+    $id = $this->actingAs($this->owner)->postJson('/api/submissions', $this->payload)->assertCreated()->json('data.submission_id');
+    if ($upload) {
+        $this->postJson("/api/submissions/$id/documents", [
+            'document_type_id' => $this->documentType->document_type_id,
+            'file' => UploadedFile::fake()->create('required.pdf', 10, 'application/pdf'),
+        ])->assertCreated();
+    }
+    DB::table('submissions')->where('submission_id', $id)->update(['status' => $status]);
+    $job = JobType::create(['name' => 'Other valid job', 'is_active' => true]);
+    $job->documentTypes()->attach($this->documentType->document_type_id, ['is_required' => true]);
+    $files = Storage::disk('local')->allFiles();
+
+    $this->putJson("/api/submissions/$id", [...$this->payload, 'job_type_id' => $job->job_type_id, 'project_name' => 'Changed'])
+        ->assertConflict();
+    $this->assertDatabaseHas('submissions', [
+        'submission_id' => $id, 'job_type_id' => $this->payload['job_type_id'],
+        'project_name' => $this->payload['project_name'], 'status' => $status,
+    ]);
+    $this->assertDatabaseCount('submission_documents', $upload ? 1 : 0);
+    $this->assertDatabaseCount('submission_document_versions', $upload ? 1 : 0);
+    expect(Storage::disk('local')->allFiles())->toBe($files);
+
+    $this->putJson("/api/submissions/$id", [...$this->payload, 'project_name' => 'Updated project'])
+        ->assertOk()->assertJsonPath('data.project_name', 'Updated project')
+        ->assertJsonPath('data.job_type_id', $this->payload['job_type_id']);
+})->with([
+    'draft after upload' => ['DRAFT', true],
+    'revision after upload' => ['REVISION', true],
+    'revision without files' => ['REVISION', false],
+]);

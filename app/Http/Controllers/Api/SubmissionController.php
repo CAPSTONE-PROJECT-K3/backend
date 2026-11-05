@@ -100,6 +100,11 @@ class SubmissionController extends ApiController
                 return $this->error('Pengajuan hanya dapat diubah saat draft atau revisi', [], 409);
             }
             $this->validateChecklist($request->integer('job_type_id'));
+            if ($request->integer('job_type_id') !== (int) $submission->job_type_id
+                && ($submission->status !== 'DRAFT'
+                    || DB::table('submission_documents')->where('submission_id', $id)->exists())) {
+                return $this->error('Jenis pekerjaan hanya dapat diubah saat draft dan sebelum dokumen diunggah', [], 409);
+            }
             $submission->update($request->validated());
 
             return $this->success($submission->fresh(), 'Pengajuan berhasil diperbarui');
