@@ -9,6 +9,10 @@ return new class extends Migration
 {
     public function up(): void
     {
+        if (! Schema::hasColumn('submission_documents', 'document_id')) {
+            return;
+        }
+
         if (! Schema::hasColumn('submission_documents', 'document_type_id')) {
             Schema::table('submission_documents', function (Blueprint $table): void {
                 $table->unsignedInteger('document_type_id')->nullable();

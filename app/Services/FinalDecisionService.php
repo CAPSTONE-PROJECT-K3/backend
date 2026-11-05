@@ -249,7 +249,7 @@ class FinalDecisionService
             $rows[] = [
                 'user_id' => $recipientId,
                 'submission_id' => $submissionId,
-                'category' => 'EVALUATION_RESULT',
+                'category' => 'Keputusan',
                 'channel' => 'IN_APP',
                 'title' => $title,
                 'message' => $message,
@@ -262,7 +262,7 @@ class FinalDecisionService
             $rows[] = [
                 'user_id' => $recipientId,
                 'submission_id' => $submissionId,
-                'category' => 'EVALUATION_RESULT',
+                'category' => 'Keputusan',
                 'channel' => 'EMAIL',
                 'title' => $title,
                 'message' => $message,

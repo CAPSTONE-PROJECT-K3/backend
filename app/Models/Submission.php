@@ -24,20 +24,6 @@ class Submission extends Model
 
     protected function casts(): array
     {
-        return ['submitted_at' => 'datetime'];
-    protected $fillable = [
-        'submission_no',
-        'contractor_id',
-        'job_type_id',
-        'project_name',
-        'project_location',
-        'submitted_at',
-        'current_stage',
-        'status',
-    ];
-
-    protected function casts(): array
-    {
         return [
             'submitted_at' => 'datetime',
         ];

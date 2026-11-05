@@ -2,8 +2,10 @@
 
 namespace App\Services;
 
+use App\Models\JobType;
 use App\Models\Submission;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class SubmissionService
 {
@@ -36,6 +38,8 @@ class SubmissionService
             if (! $contractor->is_active) {
                 return $this->error('Kontraktor tidak aktif', 409);
             }
+
+            $this->validateChecklist($data['job_type_id']);
 
             $now = now('UTC');
 
@@ -152,6 +156,10 @@ class SubmissionService
                 }
             }
 
+            if (array_key_exists('job_type_id', $data)) {
+                $this->validateChecklist($data['job_type_id']);
+            }
+
             $submission->fill($data);
             $submission->save();
 
@@ -170,6 +178,26 @@ class SubmissionService
                 'submission' => $submission->fresh(),
             ];
         });
+    }
+
+    private function validateChecklist(int $jobTypeId): void
+    {
+        $jobType = JobType::query()->lockForUpdate()->findOrFail($jobTypeId);
+        $requirements = DB::table('document_requirements as requirements')
+            ->join('document_types as types', 'types.document_type_id', '=', 'requirements.document_type_id')
+            ->where('requirements.job_type_id', $jobTypeId);
+
+        if (! $jobType->is_active || ! (clone $requirements)->where('types.is_active', true)->exists()) {
+            throw ValidationException::withMessages([
+                'job_type_id' => 'Jenis pekerjaan harus aktif dan memiliki persyaratan dokumen aktif. Hubungi admin.',
+            ]);
+        }
+
+        if ((clone $requirements)->where('requirements.is_required', true)->where('types.is_active', false)->exists()) {
+            throw ValidationException::withMessages([
+                'job_type_id' => 'Persyaratan dokumen wajib masih memuat dokumen nonaktif. Hubungi admin.',
+            ]);
+        }
     }
 
     private function nextSubmissionNumber(int $year): string

@@ -1017,7 +1017,7 @@ it('requests document revision with history audit and notifications', function (
         $this->assertDatabaseHas('notifications', [
             'user_id' => $recipientId,
             'submission_id' => $this->submissionId,
-            'category' => 'SUBMISSION_STATUS',
+            'category' => 'Pengajuan',
             'channel' => 'IN_APP',
             'delivery_status' => 'SENT',
         ]);
@@ -1025,7 +1025,7 @@ it('requests document revision with history audit and notifications', function (
         $this->assertDatabaseHas('notifications', [
             'user_id' => $recipientId,
             'submission_id' => $this->submissionId,
-            'category' => 'SUBMISSION_STATUS',
+            'category' => 'Pengajuan',
             'channel' => 'EMAIL',
             'delivery_status' => 'PENDING',
         ]);

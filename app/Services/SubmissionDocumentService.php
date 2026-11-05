@@ -84,6 +84,7 @@ class SubmissionDocumentService
                         'document_requirements.document_type_id',
                         $data['document_type_id']
                     )
+                    ->where('document_types.is_active', true)
                     ->select([
                         'document_types.document_type_id',
                         'document_types.requires_expiry',

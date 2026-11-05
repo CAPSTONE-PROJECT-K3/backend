@@ -259,7 +259,7 @@ class SubmissionWorkflowService
                 'user_id' => $adminId,
                 'submission_id' => $submission
                     ->submission_id,
-                'category' => 'SUBMISSION_STATUS',
+                'category' => 'Pengajuan',
                 'channel' => 'IN_APP',
                 'title' => $title,
                 'message' => $message,
@@ -273,7 +273,7 @@ class SubmissionWorkflowService
                 'user_id' => $adminId,
                 'submission_id' => $submission
                     ->submission_id,
-                'category' => 'SUBMISSION_STATUS',
+                'category' => 'Pengajuan',
                 'channel' => 'EMAIL',
                 'title' => $title,
                 'message' => $message,

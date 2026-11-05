@@ -19,6 +19,7 @@ class AssignmentActivityService
             [
                 'user_id' => $auditorId,
                 'submission_id' => $submissionId,
+                'category' => 'Pengajuan',
                 'channel' => 'IN_APP',
                 'title' => $title,
                 'message' => $message,
@@ -30,6 +31,7 @@ class AssignmentActivityService
             [
                 'user_id' => $auditorId,
                 'submission_id' => $submissionId,
+                'category' => 'Pengajuan',
                 'channel' => 'EMAIL',
                 'title' => $title,
                 'message' => $message,
