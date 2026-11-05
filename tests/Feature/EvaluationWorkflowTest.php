@@ -75,13 +75,46 @@ it('creates a finding and restricts access to the assigned auditor', function ()
 });
 
 it('saves an AI draft and allows the assigned auditor to approve it', function () {
+    $contractorUser = User::factory()->create([
+        'contractor_id' => 1,
+        'is_active' => true,
+    ]);
     assignSmokeSubmission($this);
     DB::table('submissions')->where('submission_id', 1)->update(['status' => 'EVALUATION']);
     $this->actingAs($this->auditor);
     $evaluation = app(EvaluationResultService::class)->saveAiDraft(1, $this->template->template_id,
         ['confidence' => 0.9, 'details' => [['criterion_id' => $this->criterion->criterion_id, 'score' => 70]]],
         ['result' => 'smoke'], 'test-model', '1', 0.5);
+    $this->getJson(
+        "/api/evaluations/{$evaluation->evaluation_id}"
+    )
+        ->assertOk()
+        ->assertJsonMissingPath('data.raw_response');
+
+    $this->getJson(
+        "/api/evaluations/{$evaluation->evaluation_id}?include_raw=true"
+    )
+        ->assertOk()
+        ->assertJsonPath(
+            'data.raw_response.result',
+            'smoke'
+        );
     $this->putJson("/api/evaluations/{$evaluation->evaluation_id}/approve")->assertOk()->assertJsonPath('data.status', 'COMPLETED');
+    $this->assertDatabaseHas('notifications', [
+        'user_id' => $contractorUser->user_id,
+        'submission_id' => 1,
+        'category' => 'EVALUATION_RESULT',
+        'channel' => 'IN_APP',
+        'delivery_status' => 'SENT',
+    ]);
+
+    $this->assertDatabaseHas('notifications', [
+        'user_id' => $contractorUser->user_id,
+        'submission_id' => 1,
+        'category' => 'EVALUATION_RESULT',
+        'channel' => 'EMAIL',
+        'delivery_status' => 'PENDING',
+    ]);
     $this->putJson("/api/evaluations/{$evaluation->evaluation_id}/approve")->assertConflict();
 });
 
