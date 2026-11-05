@@ -250,33 +250,15 @@ it('creates an AI scoring draft from private PDFs', function () {
         'entity_id' => $evaluationId,
     ]);
 
-    $versionId = $this->version->version_id;
-
-    Http::assertSent(function (Request $request) use (
-        $versionId
-    ): bool {
-        $parts = collect($request->data());
-
-        $metadataPart = $parts->firstWhere(
-            'name',
-            'document_metadata'
-        );
-
-        $metadata = json_decode(
-            (string) ($metadataPart['contents'] ?? ''),
-            true
-        );
-
-        return $request->hasHeader(
-            'Authorization',
-            'Bearer scoring-test-token'
-        )
-            && $request->hasFile(
-                'documents[0]',
-                filename: 'scoring-hse-plan.pdf'
-            )
-            && ($metadata[0]['version_id'] ?? null)
-                === $versionId;
+    Http::assertSent(function (Request $request): bool {
+        return $request->hasHeader('X-AI-Service-Secret', 'scoring-test-token')
+            && $request->isJson()
+            && array_keys($request->data()) === ['submission_id', 'template_id', 'criteria', 'documents']
+            && $request['documents'][0]['document_id'] === $this->document->submission_document_id
+            && $request['documents'][0]['document_type'] === $this->documentType->name
+            && $request['documents'][0]['file_name'] === 'scoring-hse-plan.pdf'
+            && base64_decode($request['documents'][0]['content_base64'], true)
+                === Storage::disk('local')->get($this->version->file_path);
     });
 });
 
@@ -491,5 +473,57 @@ it('does not retry an ordinary scoring client error', function () {
 
     Http::assertSentCount(1);
 
+    $this->assertDatabaseCount('evaluations', 0);
+});
+
+it('accepts the native scoring service response', function () {
+    $legacy = ($this->validAiResponse)()['data'];
+    $response = [
+        'result' => array_intersect_key($legacy, array_flip(['confidence', 'recommendation', 'details'])),
+        'raw_response' => ['skipped_documents' => []],
+        'model_name' => $legacy['model_name'],
+        'model_version' => $legacy['model_version'],
+        'inference_duration_sec' => 1.25,
+        'score' => 74,
+        'recommendation_level' => 'MEDIUM',
+    ];
+    Http::fake(['*' => Http::response($response)]);
+
+    $this->actingAs($this->auditor)
+        ->postJson("/api/submissions/{$this->submission->submission_id}/evaluations/ai")
+        ->assertCreated()
+        ->assertJsonPath('data.confidence', 0.87)
+        ->assertJsonCount(2, 'data.details');
+
+    $this->assertDatabaseHas('evaluations', [
+        'submission_id' => $this->submission->submission_id,
+        'score' => 74,
+        'status' => 'DRAFT',
+    ]);
+});
+
+it('rejects a malformed native result without saving an evaluation', function () {
+    $legacy = ($this->validAiResponse)()['data'];
+    Http::fake(['*' => Http::response([
+        'result' => 'invalid',
+        'model_name' => $legacy['model_name'],
+        'model_version' => $legacy['model_version'],
+    ])]);
+
+    $this->actingAs($this->auditor)
+        ->postJson("/api/submissions/{$this->submission->submission_id}/evaluations/ai")
+        ->assertStatus(502);
+
+    $this->assertDatabaseCount('evaluations', 0);
+});
+
+it('does not send documents larger than the AI service limit', function () {
+    Storage::disk('local')->put($this->version->file_path, str_repeat('x', 20 * 1024 * 1024 + 1));
+
+    $this->actingAs($this->auditor)
+        ->postJson("/api/submissions/{$this->submission->submission_id}/evaluations/ai")
+        ->assertStatus(502);
+
+    Http::assertNothingSent();
     $this->assertDatabaseCount('evaluations', 0);
 });

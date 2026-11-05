@@ -80,19 +80,14 @@ class ScoringAiClient
                     'criterion_id' => $criterion->criterion_id,
                     'name' => $criterion->name,
                     'description' => $criterion->description,
-                    'evaluation_type' => $criterion
-                        ->evaluation_type,
                     'weight' => (float) $criterion
                         ->pivot
                         ->weight,
-                    'sort_order' => (int) $criterion
-                        ->pivot
-                        ->sort_order,
                 ]
             )
             ->all();
 
-        $request = Http::withToken($token)
+        $request = Http::withHeaders(['X-AI-Service-Secret' => $token])
             ->acceptJson()
             ->connectTimeout(
                 (int) config(
@@ -139,95 +134,61 @@ class ScoringAiClient
                 }
             );
 
-        $streams = [];
-        $documentMetadata = [];
+        $documents = [];
 
-        try {
-            foreach (
-                $versions->values() as $index => $version
-            ) {
-                $version->loadMissing(
-                    'submissionDocument.documentType'
+        foreach ($versions as $version) {
+            $version->loadMissing('submissionDocument.documentType');
+
+            if (! in_array(
+                strtolower((string) $version->mime_type),
+                ['application/pdf', 'application/x-pdf'],
+                true
+            )) {
+                throw new LogicException(
+                    "Versi dokumen {$version->version_id} bukan PDF"
                 );
-
-                if (! in_array(
-                    strtolower((string) $version->mime_type),
-                    ['application/pdf', 'application/x-pdf'],
-                    true
-                )) {
-                    throw new LogicException(
-                        "Versi dokumen {$version->version_id} bukan PDF"
-                    );
-                }
-
-                if (! Storage::disk('local')->exists(
-                    $version->file_path
-                )) {
-                    throw new LogicException(
-                        "Berkas versi {$version->version_id} tidak ditemukan"
-                    );
-                }
-
-                $stream = Storage::disk('local')->readStream(
-                    $version->file_path
-                );
-
-                if (! is_resource($stream)) {
-                    throw new LogicException(
-                        "Berkas versi {$version->version_id} tidak dapat dibaca"
-                    );
-                }
-
-                $streams[] = $stream;
-
-                $request = $request->attach(
-                    "documents[{$index}]",
-                    $stream,
-                    $version->file_name,
-                    [
-                        'Content-Type' => $version->mime_type
-                            ?? 'application/pdf',
-                    ]
-                );
-
-                $documentMetadata[] = [
-                    'index' => $index,
-                    'version_id' => $version->version_id,
-                    'submission_document_id' => $version
-                        ->submission_document_id,
-                    'document_type' => $version
-                        ->submissionDocument
-                        ?->documentType
-                        ?->name,
-                    'file_name' => $version->file_name,
-                ];
             }
 
-            $startedAt = microtime(true);
+            $disk = Storage::disk('local');
 
-            $response = $request->post($endpoint, [
-                'submission_id' => $submission->submission_id,
-                'submission_no' => $submission->submission_no,
-                'template_id' => $template->template_id,
-                'template_name' => $template->name,
-                'criteria' => json_encode(
-                    $criteria,
-                    JSON_THROW_ON_ERROR
-                ),
-                'document_metadata' => json_encode(
-                    $documentMetadata,
-                    JSON_THROW_ON_ERROR
-                ),
-            ]);
-
-            $duration = microtime(true) - $startedAt;
-        } finally {
-            foreach ($streams as $stream) {
-                if (is_resource($stream)) {
-                    fclose($stream);
-                }
+            if (! $disk->exists($version->file_path)) {
+                throw new LogicException(
+                    "Berkas versi {$version->version_id} tidak ditemukan"
+                );
             }
+
+            if ($disk->size($version->file_path) > 20 * 1024 * 1024) {
+                throw new LogicException(
+                    "Berkas versi {$version->version_id} melebihi 20 MB"
+                );
+            }
+
+            $content = $disk->get($version->file_path);
+
+            if (! is_string($content) || $content === '') {
+                throw new LogicException(
+                    "Berkas versi {$version->version_id} tidak dapat dibaca"
+                );
+            }
+
+            $documents[] = [
+                'document_id' => $version->submission_document_id,
+                'document_type' => $version->submissionDocument?->documentType?->name,
+                'file_name' => $version->file_name,
+                'content_base64' => base64_encode($content),
+            ];
         }
+
+        $startedAt = microtime(true);
+
+        $response = $request->post($endpoint, [
+            'submission_id' => $submission->submission_id,
+            'template_id' => $template->template_id,
+            'criteria' => $criteria,
+            'documents' => $documents,
+        ]);
+
+        $duration = microtime(true) - $startedAt;
 
         $rawResponse = $response->json();
 
@@ -283,7 +244,13 @@ class ScoringAiClient
             }
         }
 
-        $confidence = $payload['confidence'] ?? null;
+        $result = $payload['result'] ?? $payload;
+
+        if (! is_array($result)) {
+            throw new UnexpectedValueException('result dari layanan AI tidak valid');
+        }
+
+        $confidence = $result['confidence'] ?? null;
 
         if (
             $confidence !== null
@@ -298,7 +265,7 @@ class ScoringAiClient
             );
         }
 
-        $recommendation = $payload[
+        $recommendation = $result[
             'recommendation'
         ] ?? null;
 
@@ -311,7 +278,7 @@ class ScoringAiClient
             );
         }
 
-        $details = $payload['details'] ?? null;
+        $details = $result['details'] ?? null;
 
         if (! is_array($details) || $details === []) {
             throw new UnexpectedValueException(

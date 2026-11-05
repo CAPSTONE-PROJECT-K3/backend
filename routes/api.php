@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\AuditorController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\ContractEvaluationTemplateController;
 use App\Http\Controllers\Api\ContractorController;
+use App\Http\Controllers\Api\ContractorDashboardController;
 use App\Http\Controllers\Api\DocumentRequirementController;
 use App\Http\Controllers\Api\DocumentTypeController;
 use App\Http\Controllers\Api\EvaluationController;
@@ -22,6 +23,8 @@ use Illuminate\Support\Facades\Route;
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
 
 Route::middleware('auth:api')->group(function () {
+    Route::get('/contractor/dashboard', ContractorDashboardController::class);
+
     Route::get('/user', [AuthController::class, 'show']);
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::put('/user/password', [AuthController::class, 'password'])->middleware('throttle:6,1');
