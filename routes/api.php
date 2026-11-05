@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\AuditController;
+use App\Http\Controllers\Api\AiEvaluationController;
 use App\Http\Controllers\Api\AuditorAssignmentController;
 use App\Http\Controllers\Api\AuditorController;
 use App\Http\Controllers\Api\AuthController;
@@ -21,6 +22,12 @@ use App\Http\Controllers\Api\VerificationQueueController;
 use Illuminate\Support\Facades\Route;
 
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
+Route::post('/submissions/{id}/evaluations/ai', AiEvaluationController::class)
+    ->middleware('auth')->whereNumber('id');
+
+Route::get('/evaluation-criteria', [
+    EvaluationCriterionController::class, 'index',
+]);
 
 Route::middleware('auth:api')->group(function () {
     Route::get('/contractor/dashboard', ContractorDashboardController::class);
