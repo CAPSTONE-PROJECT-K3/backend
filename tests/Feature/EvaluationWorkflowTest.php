@@ -103,7 +103,7 @@ it('saves an AI draft and allows the assigned auditor to approve it', function (
     $this->assertDatabaseHas('notifications', [
         'user_id' => $contractorUser->user_id,
         'submission_id' => 1,
-        'category' => 'EVALUATION_RESULT',
+        'category' => 'Penilaian',
         'channel' => 'IN_APP',
         'delivery_status' => 'SENT',
     ]);
@@ -111,7 +111,7 @@ it('saves an AI draft and allows the assigned auditor to approve it', function (
     $this->assertDatabaseHas('notifications', [
         'user_id' => $contractorUser->user_id,
         'submission_id' => 1,
-        'category' => 'EVALUATION_RESULT',
+        'category' => 'Penilaian',
         'channel' => 'EMAIL',
         'delivery_status' => 'PENDING',
     ]);

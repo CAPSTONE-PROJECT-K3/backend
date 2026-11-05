@@ -58,3 +58,21 @@ it('requires authentication and validates inbox filters', function () {
     $this->putJson('/api/notifications/1/read')->assertUnauthorized();
     $this->actingAs(User::factory()->create())->getJson('/api/notifications?limit=101&is_read=bad&category=bad')->assertUnprocessable();
 });
+
+it('normalizes old categories consistently in results filters and counts', function () {
+    $user = User::factory()->create();
+    foreach (['SUBMISSION_STATUS', 'Pengajuan', 'EVALUATION_RESULT', 'Penilaian', 'Keputusan'] as $category) {
+        inboxNotice($user, ['category' => $category]);
+    }
+    inboxNotice(User::factory()->create(), ['category' => 'EVALUATION_RESULT']);
+
+    $this->actingAs($user)->getJson('/api/notifications?category=Penilaian')
+        ->assertOk()->assertJsonCount(2, 'data')
+        ->assertJsonPath('data.0.category', 'Penilaian')->assertJsonPath('data.1.category', 'Penilaian')
+        ->assertJsonPath('meta.category_counts.Pengajuan', 2)
+        ->assertJsonPath('meta.category_counts.Penilaian', 2)
+        ->assertJsonPath('meta.category_counts.Keputusan', 1)
+        ->assertJsonMissingPath('meta.category_counts.EVALUATION_RESULT');
+    $this->getJson('/api/notifications?category=Pengajuan')->assertOk()->assertJsonCount(2, 'data');
+    $this->getJson('/api/notifications?category=Keputusan')->assertOk()->assertJsonCount(1, 'data');
+});

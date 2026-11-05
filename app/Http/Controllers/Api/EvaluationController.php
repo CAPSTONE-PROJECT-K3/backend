@@ -669,7 +669,7 @@ class EvaluationController extends ApiController
                 $notificationRows[] = [
                     'user_id' => $recipientId,
                     'submission_id' => $evaluation->submission_id,
-                    'category' => 'EVALUATION_RESULT',
+                    'category' => 'Penilaian',
                     'channel' => 'IN_APP',
                     'title' => $title,
                     'message' => $message,
@@ -682,7 +682,7 @@ class EvaluationController extends ApiController
                 $notificationRows[] = [
                     'user_id' => $recipientId,
                     'submission_id' => $evaluation->submission_id,
-                    'category' => 'EVALUATION_RESULT',
+                    'category' => 'Penilaian',
                     'channel' => 'EMAIL',
                     'title' => $title,
                     'message' => $message,

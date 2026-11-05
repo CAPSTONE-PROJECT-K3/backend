@@ -69,3 +69,5 @@ RUN_REPORT_CONVERSION_TESTS=1 php artisan test --compact tests/Feature/ReportCon
 
 Tes integrasi terakhir menjalankan LibreOffice sungguhan dan memeriksa struktur
 PDF/DOCX; diperlukan lingkungan yang mengizinkan proses LibreOffice berjalan.
+
+Kategori notifikasi diselaraskan dengan filter API: pengajuan/penugasan/revisi memakai `Pengajuan`, persetujuan evaluasi AI memakai `Penilaian`, keputusan akhir memakai `Keputusan`. Notifikasi kedaluwarsa tetap memakai `Dokumen` untuk kontraktor dan `Evaluasi` untuk auditor. Data lama `SUBMISSION_STATUS` dibaca sebagai `Pengajuan`, `EVALUATION_RESULT` sebagai `Penilaian`, dan kategori null sebagai `Pengajuan`; normalisasi berlaku pada respons, filter, dan `category_counts` tanpa mengubah isi database.

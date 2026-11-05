@@ -22,29 +22,7 @@ use App\Http\Controllers\Api\SubmissionDocumentController;
 use App\Http\Controllers\Api\VerificationQueueController;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware('auth:api')->group(function (): void {
-    Route::get('/submissions', [SubmissionController::class, 'index']);
-    Route::post('/submissions', [SubmissionController::class, 'store']);
-    Route::get('/submissions/{id}', [SubmissionController::class, 'show']);
-    Route::put('/submissions/{id}', [SubmissionController::class, 'update']);
-    Route::get('/submissions/{id}/document-checklist', [SubmissionController::class, 'checklist']);
-    Route::post('/submission-documents/{documentId}/versions', [SubmissionController::class, 'uploadVersion']);
-    Route::get('/submission-documents/{documentId}/versions', [SubmissionController::class, 'versions']);
-    Route::post('/submissions/{id}/documents', [SubmissionController::class, 'upload']);
-    Route::get('/submissions/{id}/documents/{documentId}/download', [SubmissionController::class, 'download']);
-    Route::post('/submissions/{id}/submit', [SubmissionController::class, 'submit']);
-    Route::get('/submissions/{id}/status', [SubmissionController::class, 'status']);
-    Route::put('/submissions/{id}/status', [SubmissionController::class, 'updateStatus']);
-});
-
-Route::get('/evaluation-criteria', [
-    EvaluationCriterionController::class, 'index',
-]);
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
-
-Route::get('/evaluation-criteria', [
-    EvaluationCriterionController::class, 'index',
-]);
 
 Route::middleware('auth:api')->group(function () {
     Route::get('/notifications', [NotificationController::class, 'index']);
@@ -246,8 +224,12 @@ Route::middleware('auth:api')->group(function () {
         SubmissionDocumentController::class, 'checklist',
     ])->whereNumber('id');
 
-    Route::put('/submissions/{id}/submit', [
+    Route::post('/submissions/{id}/submit', [
         SubmissionController::class, 'submit',
+    ])->whereNumber('id');
+
+    Route::get('/submissions/{id}/status', [
+        SubmissionController::class, 'status',
     ])->whereNumber('id');
 
     Route::get('/submissions/{id}/status-history', [

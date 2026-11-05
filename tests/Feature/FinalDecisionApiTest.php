@@ -184,7 +184,7 @@ it('creates a qualified decision with combined AI and manual scores', function (
     $this->assertDatabaseHas('notifications', [
         'user_id' => $this->contractorUser->user_id,
         'submission_id' => $this->submissionId,
-        'category' => 'EVALUATION_RESULT',
+        'category' => 'Keputusan',
         'channel' => 'IN_APP',
         'delivery_status' => 'SENT',
     ]);
@@ -192,7 +192,7 @@ it('creates a qualified decision with combined AI and manual scores', function (
     $this->assertDatabaseHas('notifications', [
         'user_id' => $this->contractorUser->user_id,
         'submission_id' => $this->submissionId,
-        'category' => 'EVALUATION_RESULT',
+        'category' => 'Keputusan',
         'channel' => 'EMAIL',
         'delivery_status' => 'PENDING',
     ]);

@@ -97,7 +97,7 @@ it('submits a complete draft and queues plagiarism detection', function () {
 
     $this
         ->actingAs($this->contractorUser)
-        ->putJson(
+        ->postJson(
             "/api/submissions/{$this->submission->submission_id}/submit"
         )
         ->assertOk()
@@ -130,7 +130,7 @@ it('submits a complete draft and queues plagiarism detection', function () {
     $this->assertDatabaseHas('notifications', [
         'user_id' => $this->admin->user_id,
         'submission_id' => $this->submission->submission_id,
-        'category' => 'SUBMISSION_STATUS',
+        'category' => 'Pengajuan',
         'channel' => 'IN_APP',
         'delivery_status' => 'SENT',
     ]);
@@ -138,7 +138,7 @@ it('submits a complete draft and queues plagiarism detection', function () {
     $this->assertDatabaseHas('notifications', [
         'user_id' => $this->admin->user_id,
         'submission_id' => $this->submission->submission_id,
-        'category' => 'SUBMISSION_STATUS',
+        'category' => 'Pengajuan',
         'channel' => 'EMAIL',
         'delivery_status' => 'PENDING',
     ]);
@@ -158,7 +158,7 @@ it('submits a complete draft and queues plagiarism detection', function () {
 it('rejects submission when a required document is missing', function () {
     $this
         ->actingAs($this->contractorUser)
-        ->putJson(
+        ->postJson(
             "/api/submissions/{$this->submission->submission_id}/submit"
         )
         ->assertUnprocessable()
@@ -197,7 +197,7 @@ it('requires requested revisions before resubmission', function () {
 
     $this
         ->actingAs($this->contractorUser)
-        ->putJson($url)
+        ->postJson($url)
         ->assertUnprocessable()
         ->assertJsonPath(
             'message',
@@ -220,7 +220,7 @@ it('requires requested revisions before resubmission', function () {
 
     $this
         ->actingAs($this->contractorUser)
-        ->putJson($url)
+        ->postJson($url)
         ->assertOk()
         ->assertJsonPath(
             'data.status',
@@ -256,11 +256,11 @@ it('prevents another contractor and admin from submitting', function () {
     $url = "/api/submissions/{$this->submission->submission_id}/submit";
 
     $this->actingAs($otherUser)
-        ->putJson($url)
+        ->postJson($url)
         ->assertForbidden();
 
     $this->actingAs($this->admin)
-        ->putJson($url)
+        ->postJson($url)
         ->assertForbidden();
 
     $this->assertDatabaseHas('submissions', [
@@ -277,11 +277,11 @@ it('rejects a duplicate submission transition', function () {
     $url = "/api/submissions/{$this->submission->submission_id}/submit";
 
     $this->actingAs($this->contractorUser)
-        ->putJson($url)
+        ->postJson($url)
         ->assertOk();
 
     $this->actingAs($this->contractorUser)
-        ->putJson($url)
+        ->postJson($url)
         ->assertConflict()
         ->assertJsonPath(
             'message',

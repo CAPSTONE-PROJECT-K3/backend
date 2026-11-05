@@ -11,6 +11,9 @@ use Illuminate\Support\Facades\DB;
 
 class NotificationController extends ApiController
 {
+    // Older notifications keep their stored category; normalize them for the API.
+    private const CATEGORY_SQL = "CASE category WHEN 'SUBMISSION_STATUS' THEN 'Pengajuan' WHEN 'EVALUATION_RESULT' THEN 'Penilaian' ELSE COALESCE(category, 'Pengajuan') END";
+
     private function inbox(Request $request): Builder
     {
         return DB::table('notifications')
@@ -23,18 +26,20 @@ class NotificationController extends ApiController
     {
         $data = $request->validated();
         $query = $this->inbox($request);
-        $counts = (clone $query)->selectRaw("COALESCE(category, 'Pengajuan') AS category, COUNT(*) AS total")
-            ->groupByRaw("COALESCE(category, 'Pengajuan')")->pluck('total', 'category')->map(fn ($count) => (int) $count);
+        $counts = (clone $query)->selectRaw(self::CATEGORY_SQL.' AS category, COUNT(*) AS total')
+            ->groupByRaw(self::CATEGORY_SQL)->pluck('total', 'category')->map(fn ($count) => (int) $count);
         $unread = (clone $query)->where('is_read', false)->count();
 
         if (isset($data['category'])) {
-            $query->whereRaw("COALESCE(category, 'Pengajuan') = ?", [$data['category']]);
+            $query->whereRaw('('.self::CATEGORY_SQL.') = ?', [$data['category']]);
         }
         if (array_key_exists('is_read', $data)) {
             $query->where('is_read', $data['is_read']);
         }
 
-        $notifications = $query->orderByDesc('created_at')->orderByDesc('notification_id')
+        $notifications = $query->select(['notification_id', 'submission_id', 'title', 'message', 'is_read', 'created_at'])
+            ->selectRaw(self::CATEGORY_SQL.' AS category')
+            ->orderByDesc('created_at')->orderByDesc('notification_id')
             ->paginate($data['limit'] ?? 20);
         $notifications->getCollection()->transform(function (object $notice): array {
             return [

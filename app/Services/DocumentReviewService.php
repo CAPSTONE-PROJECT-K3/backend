@@ -273,7 +273,7 @@ class DocumentReviewService
                 $notificationRows[] = [
                     'user_id' => $recipientId,
                     'submission_id' => $submissionId,
-                    'category' => 'SUBMISSION_STATUS',
+                    'category' => 'Pengajuan',
                     'channel' => 'IN_APP',
                     'title' => $title,
                     'message' => $message,
@@ -286,7 +286,7 @@ class DocumentReviewService
                 $notificationRows[] = [
                     'user_id' => $recipientId,
                     'submission_id' => $submissionId,
-                    'category' => 'SUBMISSION_STATUS',
+                    'category' => 'Pengajuan',
                     'channel' => 'EMAIL',
                     'title' => $title,
                     'message' => $message,
