@@ -172,9 +172,6 @@ class EvaluationController extends ApiController
             'score' => $evaluation->score === null
                 ? null
                 : (float) $evaluation->score,
-            'template_id' => $evaluation->template_id,
-            'rejected_at' => $evaluation->rejected_at?->toIso8601String(),
-            'rejection_note' => $evaluation->rejection_note,
             'confidence' => $evaluation->confidence === null
                 ? null
                 : (float) $evaluation->confidence,
@@ -390,6 +387,9 @@ class EvaluationController extends ApiController
         $data = [
             'evaluation_id' => $evaluation->evaluation_id,
             'submission_id' => $evaluation->submission_id,
+            'template_id' => $evaluation->template_id,
+            'rejected_at' => $evaluation->rejected_at?->toIso8601String(),
+            'rejection_note' => $evaluation->rejection_note,
             'type' => $evaluation->type,
             'evaluator' => $evaluation->evaluator === null
                 ? null

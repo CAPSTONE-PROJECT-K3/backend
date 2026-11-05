@@ -63,7 +63,7 @@ class ProcessPlagiarismCheck implements ShouldQueue
         }
 
         try {
-            $result = $client->analyze($version);
+            $result = $client->analyze($version, $this->plagiarismCheckId);
 
             $this->validateMatchedVersion(
                 $version,

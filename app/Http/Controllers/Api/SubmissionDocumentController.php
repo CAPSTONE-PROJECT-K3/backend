@@ -5,10 +5,15 @@ namespace App\Http\Controllers\Api;
 use App\Http\Requests\ReviewSubmissionDocumentRequest;
 use App\Http\Requests\StoreDocumentVersionRequest;
 use App\Http\Requests\StoreSubmissionDocumentRequest;
+use App\Models\PlagiarismCheck;
+use App\Models\Submission;
+use App\Models\SubmissionDocument;
 use App\Services\DocumentReviewService;
 use App\Services\SubmissionDocumentService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -18,6 +23,54 @@ class SubmissionDocumentController extends ApiController
         private readonly SubmissionDocumentService $documentService,
         private readonly DocumentReviewService $reviewService
     ) {}
+
+    public function destroy(Request $request, int $id): JsonResponse
+    {
+        $actor = $request->user();
+        if ($actor?->role?->name !== 'contractor') {
+            return $this->error('Akses ditolak', [], 403);
+        }
+
+        return DB::transaction(function () use ($actor, $id): JsonResponse {
+            $document = SubmissionDocument::find($id);
+            if ($document === null) {
+                return $this->error('Dokumen tidak ditemukan', [], 404);
+            }
+            $submission = Submission::whereKey($document->submission_id)->lockForUpdate()->first();
+            if ((int) $submission->contractor_id !== (int) $actor->contractor_id) {
+                return $this->error('Akses ditolak', [], 403);
+            }
+            if ($submission->status !== 'DRAFT') {
+                return $this->error('Hanya dokumen draft yang dapat dihapus. Gunakan unggah revisi untuk dokumen yang sudah dikirim.', [], 409);
+            }
+            $document = SubmissionDocument::whereKey($id)->lockForUpdate()->firstOrFail();
+            $versions = $document->versions()->lockForUpdate()->get();
+            if (PlagiarismCheck::whereIn('version_id', $versions->pluck('version_id'))->exists()
+                || PlagiarismCheck::whereIn('matched_version_id', $versions->pluck('version_id'))->exists()) {
+                return $this->error('Dokumen sudah dipakai dalam pemeriksaan', [], 409);
+            }
+            // Preserve legacy version history; those documents must be revised instead.
+            if (Schema::hasTable('submission_document_versions')
+                && DB::table('submission_document_versions')->where('document_id', $id)->exists()) {
+                return $this->error('Dokumen lama harus diperbarui melalui unggah revisi', [], 409);
+            }
+            $document->versions()->delete();
+            $document->delete();
+            DB::table('audit_logs')->insert([
+                'user_id' => $actor->getKey(), 'submission_id' => $submission->submission_id,
+                'action' => 'DELETE_DRAFT_DOCUMENT', 'entity_type' => 'submission_document', 'entity_id' => $id,
+                'description' => 'Dokumen dihapus dari draft pengajuan', 'created_at' => now('UTC'),
+            ]);
+            // Keep files until transaction commits; a failed deletion cannot lose document data.
+            DB::afterCommit(function () use ($versions): void {
+                foreach ($versions as $version) {
+                    Storage::disk('local')->delete($version->file_path);
+                }
+            });
+
+            return $this->success(null, 'Dokumen draft dihapus');
+        });
+    }
 
     public function versions(
         Request $request,

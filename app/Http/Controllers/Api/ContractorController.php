@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Models\Contractor;
 use App\Models\User;
+use App\Rules\BcryptPassword;
 use Carbon\Carbon;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
@@ -69,8 +70,27 @@ class ContractorController extends ApiController
             return $error;
         }
 
-        $data = $request->validate($this->rules());
-        $contractor = Contractor::create($data);
+        $data = $request->validate([
+            ...$this->rules(),
+            'password' => ['sometimes', 'required', 'string', 'min:6', 'max:72', new BcryptPassword],
+        ]);
+        if (isset($data['password'])) {
+            $request->validate(['email' => ['required', 'email', Rule::unique('users', 'email')]]);
+        }
+        $contractor = DB::transaction(function () use ($data): Contractor {
+            $password = $data['password'] ?? null;
+            unset($data['password']);
+            $contractor = Contractor::create($data);
+            if ($password !== null) {
+                User::create([
+                    'name' => $data['pic_name'], 'email' => $data['email'], 'phone' => $data['phone'] ?? null,
+                    'password_hash' => $password, 'contractor_id' => $contractor->contractor_id,
+                    'role_id' => DB::table('roles')->where('name', 'contractor')->soleValue('id_role'), 'is_active' => true,
+                ]);
+            }
+
+            return $contractor;
+        });
 
         return $this->success($this->withContractorDetails(collect([$contractor->fresh()]))->first(), 'Kontraktor berhasil ditambahkan', 201);
     }

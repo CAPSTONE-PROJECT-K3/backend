@@ -17,15 +17,20 @@ use App\Http\Controllers\Api\FindingController;
 use App\Http\Controllers\Api\JobTypeController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\PlagiarismCheckController;
+use App\Http\Controllers\Api\QualificationDownloadController;
 use App\Http\Controllers\Api\ReportController;
 use App\Http\Controllers\Api\SubmissionController;
 use App\Http\Controllers\Api\SubmissionDocumentController;
 use App\Http\Controllers\Api\VerificationQueueController;
 use Illuminate\Support\Facades\Route;
 
+Route::post('/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:6,1');
+Route::post('/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:6,1');
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
 
 Route::middleware('auth:api')->group(function () {
+    Route::delete('/submission-documents/{id}', [SubmissionDocumentController::class, 'destroy'])->whereNumber('id');
+    Route::get('/submissions/{id}/qualification/download', QualificationDownloadController::class)->whereNumber('id')->middleware('throttle:6,1');
     Route::put('/evaluations/{id}/reject', [AiReviewController::class, 'reject'])->whereNumber('id');
     Route::post('/evaluations/{id}/manual', [AiReviewController::class, 'manual'])->whereNumber('id');
     Route::get('/notifications', [NotificationController::class, 'index']);
@@ -34,6 +39,7 @@ Route::middleware('auth:api')->group(function () {
     Route::get('/reports/evaluations/export', [ReportController::class, 'export'])->middleware('throttle:6,1');
     Route::get('/contractor/dashboard', ContractorDashboardController::class);
 
+    Route::put('/user', [AuthController::class, 'update']);
     Route::get('/user', [AuthController::class, 'show']);
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::put('/user/password', [AuthController::class, 'password'])->middleware('throttle:6,1');

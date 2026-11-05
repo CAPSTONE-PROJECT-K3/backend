@@ -1249,3 +1249,19 @@ it('accepts an expiry date without valid from for a new version', function () {
         ->assertCreated()
         ->assertJsonPath('data.version.version_no', 2);
 });
+
+it('deletes only owned draft documents and preserves documents already submitted', function () {
+    $documentId = DB::table('submission_documents')->insertGetId([
+        'submission_id' => $this->submissionId,
+        'document_type_id' => $this->documentType->document_type_id,
+        'status' => 'PENDING', 'created_at' => now(), 'updated_at' => now(),
+    ], 'submission_document_id');
+    $other = User::factory()->create();
+    $this->actingAs($other)->deleteJson("/api/submission-documents/{$documentId}")->assertForbidden();
+    DB::table('submissions')->where('submission_id', $this->submissionId)->update(['status' => 'SUBMITTED']);
+    $this->actingAs($this->contractorUser)->deleteJson("/api/submission-documents/{$documentId}")->assertConflict();
+    DB::table('submissions')->where('submission_id', $this->submissionId)->update(['status' => 'DRAFT']);
+    $this->deleteJson("/api/submission-documents/{$documentId}")->assertOk();
+    $this->assertDatabaseMissing('submission_documents', ['submission_document_id' => $documentId]);
+    $this->assertDatabaseHas('audit_logs', ['action' => 'DELETE_DRAFT_DOCUMENT', 'entity_id' => $documentId]);
+});

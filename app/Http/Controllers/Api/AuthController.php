@@ -6,10 +6,13 @@ use App\Models\Contractor;
 use App\Models\User;
 use App\Rules\BcryptPassword;
 use App\Services\JwtTokenService;
+use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Password;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class AuthController extends ApiController
@@ -80,6 +83,58 @@ class AuthController extends ApiController
         return $this->success(null, 'Password berhasil diperbarui. Silakan login kembali.');
     }
 
+    public function update(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $data = $request->validate([
+            'name' => 'required|string|max:255',
+            'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->getKey(), 'user_id')],
+            'phone' => 'nullable|string|max:50',
+            'company_name' => 'sometimes|required|string|max:255',
+            'address' => 'sometimes|nullable|string',
+        ]);
+        DB::transaction(function () use ($user, $data): void {
+            $user->update(collect($data)->only(['name', 'email', 'phone'])->all());
+            if ($user->role?->name === 'contractor' && $user->contractor_id !== null) {
+                $company = collect($data)->only(['company_name', 'address'])->all();
+                if ($company !== []) {
+                    Contractor::whereKey($user->contractor_id)->update($company);
+                }
+            }
+        });
+
+        return $this->success($this->userData($user->fresh()));
+    }
+
+    public function forgotPassword(Request $request): JsonResponse
+    {
+        $data = $request->validate(['email' => 'required|email']);
+        ResetPassword::createUrlUsing(fn ($user, $token) => rtrim(config('app.frontend_url'), '/').'/reset-password?'.http_build_query(['token' => $token, 'email' => $user->email]));
+        Password::sendResetLink($data);
+
+        return $this->success(null, 'Jika email terdaftar, tautan reset telah dikirim.');
+    }
+
+    public function resetPassword(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'email' => 'required|email', 'token' => 'required|string',
+            'password' => ['required', 'string', 'min:6', 'max:72', 'confirmed', new BcryptPassword],
+        ]);
+        $status = Password::reset($data, function (User $user, string $password): void {
+            DB::transaction(function () use ($user, $password): void {
+                $user = User::whereKey($user->getKey())->lockForUpdate()->firstOrFail();
+                $user->update(['password_hash' => Hash::make($password)]);
+                DB::table('api_tokens')->where('user_id', $user->getKey())->delete();
+            });
+        });
+        if ($status !== Password::PASSWORD_RESET) {
+            return $this->error('Tautan reset tidak valid atau sudah kedaluwarsa.', [], 422);
+        }
+
+        return $this->success(null, 'Password berhasil diperbarui.');
+    }
+
     private function userData(User $user): array
     {
         return [
@@ -93,6 +148,7 @@ class AuthController extends ApiController
             },
             'phone' => $user->phone,
             'contractor_id' => $user->contractor_id,
+            'address' => $user->contractor_id === null ? null : Contractor::find($user->contractor_id)?->address,
             'company' => $user->contractor_id === null ? null : Contractor::find($user->contractor_id)?->company_name,
         ];
     }

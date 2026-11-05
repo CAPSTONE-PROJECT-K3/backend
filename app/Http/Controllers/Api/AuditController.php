@@ -181,6 +181,7 @@ class AuditController extends ApiController
         $paginator = $query
             ->select([
                 'evaluations.evaluation_id',
+                'submissions.submission_id',
                 'submissions.submission_no',
                 'contractors.company_name as contractor_name',
                 'evaluations.type',
@@ -211,6 +212,7 @@ class AuditController extends ApiController
         $paginator->getCollection()->transform(
             fn (object $row): array => [
                 'evaluation_id' => (int) $row->evaluation_id,
+                'submission_id' => (int) $row->submission_id,
                 'submission_no' => $row->submission_no,
                 'contractor_name' => $row->contractor_name,
                 'type' => $row->type,

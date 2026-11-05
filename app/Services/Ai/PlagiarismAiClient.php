@@ -22,7 +22,7 @@ class PlagiarismAiClient
      *     model_version: string
      * }
      */
-    public function analyze(DocumentVersion $version): array
+    public function analyze(DocumentVersion $version, int $plagiarismCheckId): array
     {
         $endpoint = config(
             'csms.ai.plagiarism.endpoint'
@@ -133,6 +133,7 @@ class PlagiarismAiClient
                     ]
                 )
                 ->post($endpoint, [
+                    'plagiarism_check_id' => $plagiarismCheckId,
                     'version_id' => $version->version_id,
                     'submission_document_id' => $document
                         ->submission_document_id,
@@ -157,6 +158,17 @@ class PlagiarismAiClient
             && is_array($json['data'])
                 ? $json['data']
                 : $json;
+
+        foreach ([
+            'plagiarism_check_id' => $plagiarismCheckId,
+            'version_id' => $version->version_id,
+        ] as $field => $expectedId) {
+            if (($payload[$field] ?? null) !== $expectedId) {
+                throw new UnexpectedValueException(
+                    "{$field} dari layanan AI tidak sesuai request"
+                );
+            }
+        }
 
         return $this->normalizeResponse($payload);
     }

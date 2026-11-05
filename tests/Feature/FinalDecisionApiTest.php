@@ -3,6 +3,7 @@
 use App\Models\EvaluationTemplate;
 use App\Models\JobType;
 use App\Models\User;
+use App\Services\ReportExporter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 
@@ -639,4 +640,16 @@ it('returns qualification history in expiry order with ownership restrictions', 
     $this->actingAs($admin)
         ->getJson('/api/contractors/999999/qualifications')
         ->assertNotFound();
+});
+
+it('downloads qualification only for an authorized user after a decision exists', function () {
+    $this->actingAs($this->auditor)->postJson(
+        "/api/submissions/{$this->submissionId}/decision", finalDecisionQualificationPayload()
+    )->assertCreated();
+    $this->mock(ReportExporter::class, function ($mock) {
+        $mock->shouldReceive('convert')->once()->withArgs(fn ($html, $format) => str_contains($html, 'PT Final Decision Test') && $format === 'pdf')->andReturn('%PDF-1.4 test');
+    });
+    $this->actingAs($this->otherAuditor)->getJson("/api/submissions/{$this->submissionId}/qualification/download")->assertForbidden();
+    $this->actingAs($this->contractorUser)->get("/api/submissions/{$this->submissionId}/qualification/download")
+        ->assertOk()->assertHeader('Content-Type', 'application/pdf');
 });

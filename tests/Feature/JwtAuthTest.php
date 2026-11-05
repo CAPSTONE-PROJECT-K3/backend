@@ -84,9 +84,9 @@ it('throttles repeated login attempts', function () {
     $this->postJson('/api/login', ['email' => 'unknown@example.com', 'password' => 'wrong'])->assertStatus(429);
 });
 
-it('protects every API route except login', function () {
+it('protects every API route except login and throttled password recovery', function () {
     foreach (app('router')->getRoutes() as $route) {
-        if (str_starts_with($route->uri(), 'api/') && $route->uri() !== 'api/login') {
+        if (str_starts_with($route->uri(), 'api/') && ! in_array($route->uri(), ['api/login', 'api/forgot-password', 'api/reset-password'], true)) {
             expect($route->gatherMiddleware())->toContain('auth:api');
         }
     }

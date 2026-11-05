@@ -150,6 +150,8 @@ it('rejects AI with a reason and starts an empty manual draft that can be comple
     $manualId = $this->putJson("/api/evaluations/{$ai->evaluation_id}/reject", ['note' => 'Bukti tidak sesuai'])
         ->assertOk()->json('data.evaluation_id');
     expect($ai->fresh()->rejection_note)->toBe('Bukti tidak sesuai');
+    $this->getJson("/api/evaluations/{$ai->evaluation_id}")->assertOk()->assertJsonPath('data.rejection_note', 'Bukti tidak sesuai');
+    $this->getJson("/api/evaluations/{$manualId}")->assertOk()->assertJsonPath('data.template_id', $this->template->template_id);
     $this->putJson("/api/evaluations/{$ai->evaluation_id}/reject", ['note' => 'Ulang'])->assertConflict();
     $this->assertDatabaseHas('audit_logs', ['action' => 'REJECT_AI_SCORING', 'entity_id' => $ai->evaluation_id]);
     $this->getJson("/api/evaluations/{$manualId}")->assertOk()->assertJsonPath('data.score', null)->assertJsonCount(0, 'data.details');

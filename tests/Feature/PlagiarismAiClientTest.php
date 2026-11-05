@@ -110,6 +110,8 @@ it('sends a private PDF and normalizes the AI response', function () {
         'https://plagiarism-ai.test/analyze' => Http::response([
             'success' => true,
             'data' => [
+                'plagiarism_check_id' => $this->check->plagiarism_check_id,
+                'version_id' => $this->version->version_id,
                 'matched_version_id' => null,
                 'similarity_score' => 42.75,
                 'result_summary' => 'Kemiripan rendah',
@@ -120,7 +122,7 @@ it('sends a private PDF and normalizes the AI response', function () {
     ]);
 
     $result = app(PlagiarismAiClient::class)
-        ->analyze($this->version);
+        ->analyze($this->version, $this->check->plagiarism_check_id);
 
     expect($result)->toBe([
         'matched_version_id' => null,
@@ -131,9 +133,10 @@ it('sends a private PDF and normalizes the AI response', function () {
     ]);
 
     $versionId = $this->version->version_id;
+    $checkId = $this->check->plagiarism_check_id;
 
     Http::assertSent(function (Request $request) use (
-        $versionId
+        $versionId, $checkId
     ): bool {
         $parts = collect($request->data());
 
@@ -148,6 +151,10 @@ it('sends a private PDF and normalizes the AI response', function () {
                 filename: 'hse-plan.pdf'
             )
             && $parts->contains(
+                fn (array $part): bool => $part['name'] === 'plagiarism_check_id'
+                    && (string) $part['contents'] === (string) $checkId
+            )
+            && $parts->contains(
                 fn (array $part): bool => $part['name'] === 'version_id'
                     && (string) $part['contents']
                         === (string) $versionId
@@ -159,6 +166,8 @@ it('rejects malformed AI output', function () {
     Http::fake([
         'https://plagiarism-ai.test/analyze' => Http::response([
             'data' => [
+                'plagiarism_check_id' => $this->check->plagiarism_check_id,
+                'version_id' => $this->version->version_id,
                 'similarity_score' => 140,
                 'result_summary' => 'Tidak valid',
                 'model_name' => 'test-model',
@@ -169,7 +178,7 @@ it('rejects malformed AI output', function () {
 
     expect(
         fn () => app(PlagiarismAiClient::class)
-            ->analyze($this->version)
+            ->analyze($this->version, $this->check->plagiarism_check_id)
     )->toThrow(
         UnexpectedValueException::class,
         'similarity_score dari layanan AI tidak valid'
@@ -181,6 +190,8 @@ it('retries a server failure and then succeeds', function () {
         ->push(['message' => 'temporary failure'], 500)
         ->push([
             'data' => [
+                'plagiarism_check_id' => $this->check->plagiarism_check_id,
+                'version_id' => $this->version->version_id,
                 'matched_version_id' => null,
                 'similarity_score' => 10,
                 'result_summary' => 'Aman',
@@ -190,7 +201,7 @@ it('retries a server failure and then succeeds', function () {
         ], 200);
 
     $result = app(PlagiarismAiClient::class)
-        ->analyze($this->version);
+        ->analyze($this->version, $this->check->plagiarism_check_id);
 
     expect($result['similarity_score'])->toBe(10.0);
 
@@ -206,7 +217,7 @@ it('does not retry an ordinary client error', function () {
 
     expect(
         fn () => app(PlagiarismAiClient::class)
-            ->analyze($this->version)
+            ->analyze($this->version, $this->check->plagiarism_check_id)
     )->toThrow(RequestException::class);
 
     Http::assertSentCount(1);
@@ -218,8 +229,9 @@ it('stores completed plagiarism output from the job', function () {
     $client->shouldReceive('analyze')
         ->once()
         ->withArgs(
-            fn (DocumentVersion $version): bool => $version->version_id
+            fn (DocumentVersion $version, int $checkId): bool => $version->version_id
                     === $this->version->version_id
+                && $checkId === $this->check->plagiarism_check_id
         )
         ->andReturn([
             'matched_version_id' => null,
@@ -325,3 +337,34 @@ it('rejects a plagiarism match against the same version', function () {
     expect($this->check->fresh()->status)
         ->toBe('FAILED');
 });
+
+it('rejects missing or mismatched response IDs and fails the check', function (string $field, mixed $value) {
+    $payload = [
+        'plagiarism_check_id' => $this->check->plagiarism_check_id,
+        'version_id' => $this->version->version_id,
+        'matched_version_id' => null,
+        'similarity_score' => 10,
+        'result_summary' => 'Aman',
+        'model_name' => 'test',
+        'model_version' => 'v1',
+    ];
+    if ($value === null) {
+        unset($payload[$field]);
+    } else {
+        $payload[$field] = $value;
+    }
+
+    Http::fake(['https://plagiarism-ai.test/analyze' => Http::response(['data' => $payload])]);
+
+    expect(fn () => (new ProcessPlagiarismCheck($this->check->plagiarism_check_id))
+        ->handle(app(PlagiarismAiClient::class)))
+        ->toThrow(UnexpectedValueException::class, "{$field} dari layanan AI tidak sesuai request");
+
+    expect($this->check->fresh()->status)->toBe('FAILED')
+        ->and($this->check->fresh()->similarity_score)->toBeNull();
+})->with([
+    ['plagiarism_check_id', null],
+    ['plagiarism_check_id', 99999],
+    ['version_id', null],
+    ['version_id', 99999],
+]);
