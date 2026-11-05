@@ -36,4 +36,4 @@ Endpoint lain pada service frontend untuk kontraktor, pengajuan, dokumen, master
 
 ## Batas verifikasi
 
-Pengujian memakai database SQLite in-memory dan `Http::fake`; tidak memanggil LLM, Supabase/PostgreSQL, email, atau antrean produksi. Panggilan scoring masih sinkron dan retry dapat mengulang komputasi AI. Timeout infrastruktur dan antarmuka perlu mencukupi durasi scoring. Template yang mencampur kriteria HUMAN dan AI masih meminta AI menilai seluruh kriteria template, mengikuti perilaku backend yang sudah ada.
+Pengujian memakai database SQLite in-memory dan `Http::fake`; tidak memanggil LLM, Supabase/PostgreSQL, email, atau antrean produksi. Panggilan scoring masih sinkron. Lock per pengajuan menolak trigger bersamaan, tetapi retry ke layanan AI masih dapat mengulang komputasi. Timeout infrastruktur dan antarmuka perlu mencukupi durasi scoring. Template yang mencampur kriteria HUMAN dan AI masih meminta AI menilai seluruh kriteria template, mengikuti perilaku backend yang sudah ada.

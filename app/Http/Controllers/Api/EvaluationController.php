@@ -17,6 +17,7 @@ use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 use LogicException;
@@ -105,6 +106,15 @@ class EvaluationController extends ApiController
             );
         }
 
+        $attempts = max(1, (int) config('csms.ai.scoring.retry_attempts', 3));
+        $lockSeconds = $attempts * (max(1, (int) config('csms.ai.scoring.timeout', 120))
+            + (int) ceil(config('csms.ai.scoring.retry_sleep_ms', 500) / 1000)) + 30;
+        $lock = Cache::lock('ai-scoring:submission:'.$id, $lockSeconds);
+
+        if (! $lock->get()) {
+            return $this->error('Auto-scoring pengajuan sedang diproses', [], 409);
+        }
+
         try {
             $result = $this->aiScoringService->score(
                 $id,
@@ -139,6 +149,8 @@ class EvaluationController extends ApiController
                 [],
                 502
             );
+        } finally {
+            $lock->release();
         }
 
         if ($result['error']) {

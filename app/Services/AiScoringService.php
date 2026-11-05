@@ -92,6 +92,10 @@ class AiScoringService
             );
         }
 
+        if (abs($template->criteria->sum('pivot.weight') - 100.0) > 0.001) {
+            return $this->error('Total bobot template harus 100', 422);
+        }
+
         $hasInvalidRequiredDocument = DB::table(
             'document_requirements as requirements'
         )
@@ -168,15 +172,34 @@ class AiScoringService
         );
 
         try {
-            $evaluation = $this->resultService->saveAiDraft(
-                $submissionId,
-                $template->template_id,
-                $aiResult['result'],
-                $aiResult['raw_response'],
-                $aiResult['model_name'],
-                $aiResult['model_version'],
-                $aiResult['inference_duration_sec']
-            );
+            $evaluation = DB::transaction(function () use ($submissionId, $actor, $template, $aiResult): Evaluation {
+                $currentSubmission = Submission::query()->whereKey($submissionId)->lockForUpdate()->first();
+
+                if ($currentSubmission === null || $currentSubmission->status !== 'EVALUATION') {
+                    throw new DomainException('Pengajuan tidak berada pada tahap evaluasi');
+                }
+
+                if ($actor->role?->name === 'auditor') {
+                    $assignment = $currentSubmission->assignments()
+                        ->where('auditor_id', $actor->getAuthIdentifier())
+                        ->whereIn('status', ['PENDING', 'IN_PROGRESS'])
+                        ->lockForUpdate()->first();
+
+                    if ($assignment === null) {
+                        throw new DomainException('Penugasan auditor berubah selama auto-scoring');
+                    }
+                }
+
+                return $this->resultService->saveAiDraft(
+                    $submissionId,
+                    $template->template_id,
+                    $aiResult['result'],
+                    $aiResult['raw_response'],
+                    $aiResult['model_name'],
+                    $aiResult['model_version'],
+                    $aiResult['inference_duration_sec']
+                );
+            });
         } catch (DomainException $exception) {
             return $this->error(
                 $exception->getMessage(),

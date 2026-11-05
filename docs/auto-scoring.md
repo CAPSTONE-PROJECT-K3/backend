@@ -1,136 +1,67 @@
-# Trigger auto-scoring
+# Trigger auto-scoring (Sprint 3)
 
-`POST /api/submissions/{id}/evaluations/ai`
+Endpoint tunggal: `POST /api/submissions/{id}/evaluations/ai`.
 
-Endpoint memanggil API LLM secara sinkron menggunakan Laravel HTTP Client,
-menghitung skor berbobot di backend, lalu menyimpan evaluasi AI sebagai `DRAFT`.
-Pemanggil harus terautentikasi menggunakan guard aplikasi dan merupakan auditor
-yang memiliki penugasan `PENDING` atau `IN_PROGRESS` untuk pengajuan tersebut.
-Pengajuan harus berada pada tahap `EVALUATION`.
+Backend membaca PDF dari storage lokal, mengirim JSON/base64 ke layanan AI di `/v1/score` menggunakan `X-AI-Service-Secret`, lalu menyimpan hasil dan audit log `AI_SCORING`. Layanan AI yang memanggil provider LLM. Hasil tetap `DRAFT` sampai disetujui auditor.
 
-## Konfigurasi backend
+Implementasi lama Sprint 3 (`AiEvaluationController`, `LlmScoringService`, `LLM_*`, dan input teks dari klien) telah digabungkan ke alur dokumen tersimpan. Gunakan konfigurasi `SCORING_AI_*` berikut, bukan `LLM_*`.
 
-Isi `.env` dengan URL lengkap endpoint scoring dan token milik layanan LLM:
+## Konfigurasi
 
 ```dotenv
-LLM_SCORING_URL=https://llm.example.com/score
-LLM_API_TOKEN=token-layanan-llm
-LLM_TIMEOUT=60
+SCORING_AI_ENDPOINT=http://127.0.0.1:8002/v1/score
+SCORING_AI_TOKEN=<sama dengan AI_SERVICE_SECRET layanan AI>
+AI_CONNECT_TIMEOUT_SECONDS=5
+AI_REQUEST_TIMEOUT_SECONDS=120
+AI_RETRY_ATTEMPTS=3
+AI_RETRY_SLEEP_MILLISECONDS=500
 ```
 
-`LLM_TIMEOUT` menggunakan detik, antara 1–300. Setelah mengubah konfigurasi,
-jalankan `php artisan config:clear` atau bangun ulang cache konfigurasi saat deploy.
-Token dikirim backend ke LLM sebagai `Authorization: Bearer ...`; token ini
-bukan token autentikasi pengguna endpoint CSMS.
+Sesuaikan port dengan proses AI yang dijalankan. Sesudah mengubah `.env`, jalankan `php artisan config:clear` atau bangun ulang config cache deployment. Secret AI tidak dikirim oleh frontend. Cache backend harus mendukung atomic lock dan dibagikan antar instance jika menjalankan beberapa instance backend.
 
-## Request ke backend
+## Prasyarat
 
-Gunakan header `Accept: application/json` dan `Content-Type: application/json`.
+- Bearer JWT backend milik auditor yang mempunyai penugasan aktif (`PENDING` / `IN_PROGRESS`), atau admin.
+- Pengajuan berstatus `EVALUATION`.
+- Template aktif sesuai jenis pekerjaan, dengan kriteria berbobot total 100. Tanpa `template_id`, backend memilih versi aktif terbaru.
+- Seluruh dokumen wajib berstatus `VALID`, dengan versi PDF terbaru tersedia di storage lokal. Batas layanan AI adalah 20 MB per PDF.
 
-```json
-{
-  "template_id": 1,
-  "documents": [
-    {
-      "name": "Kebijakan K3",
-      "content": "Pelatihan keselamatan dilakukan setiap bulan."
-    }
-  ]
-}
+## Contoh request
+
+```bash
+curl --request POST 'http://localhost:8000/api/submissions/1/evaluations/ai' \
+  --header 'Authorization: Bearer <JWT_BACKEND>' \
+  --header 'Accept: application/json' \
+  --header 'Content-Type: application/json' \
+  --data '{}'
 ```
 
-Template harus aktif, sesuai jenis pekerjaan pengajuan, dan memiliki kriteria
-dengan total bobot 100. Maksimal 10 dokumen, nama 255 karakter, isi 100.000
-karakter per dokumen. Saat ini isi berupa teks dari auditor; ekstraksi PDF atau
-pengambilan dokumen tersimpan belum tersedia. Field `score`, `details`, dan
-`status` tidak boleh dikirim oleh pemanggil.
+Opsional: body `{ "template_id": 1 }`. Field `documents`, `score`, `details`, dan `status` dilarang: dokumen dan kriteria berasal dari backend, skor berasal dari AI.
 
-## Kontrak API LLM
+Respons berhasil adalah HTTP **201**, dengan `success: true` dan objek `data` berisi `evaluation_id`, `submission_id`, `template_id`, `type: "AI"`, `status: "DRAFT"`, `score`, `confidence` (0–1), `recommendation`, metadata model/durasi, dan `details[]`.
 
-Backend mengirim `POST` JSON ke `LLM_SCORING_URL`, dengan payload berikut
-(metadata dan kriteria diambil dari database):
+- Lihat hasil: `GET /api/evaluations/{evaluation_id}`. Tambahkan `?include_raw=1` untuk hasil mentah.
+- Setujui: `PUT /api/evaluations/{evaluation_id}/approve`, body opsional `{ "note": "Sudah diverifikasi" }`, oleh auditor terkait.
+- Trigger ulang mengganti draft yang ada. Evaluasi `COMPLETED` tidak boleh dibuat ulang.
 
-```json
-{
-  "submission": {
-    "submission_id": 1,
-    "submission_no": "AI-1",
-    "job_type_id": 1,
-    "project_name": "Project A",
-    "project_location": null
-  },
-  "template": {
-    "template_id": 1,
-    "name": "Scoring template",
-    "version": 1,
-    "criteria": [
-      {"criterion_id": 1, "name": "Kebijakan K3", "description": "Nilai bukti K3", "weight": 100}
-    ]
-  },
-  "documents": [
-    {"name": "Kebijakan K3", "content": "Pelatihan keselamatan dilakukan setiap bulan."}
-  ]
-}
-```
+## Kegagalan
 
-LLM harus mengembalikan HTTP `200` dengan JSON berikut:
-
-```json
-{
-  "submission_id": 1,
-  "template_id": 1,
-  "model_name": "csms-scorer",
-  "model_version": "1",
-  "confidence": 0.9,
-  "recommendation": "Verifikasi bukti pelatihan.",
-  "details": [
-    {"criterion_id": 1, "score": 80, "note": "Bukti tersedia.", "risk_flag": "LOW"}
-  ]
-}
-```
-
-ID pengajuan/template harus cocok dengan request. `details` wajib memuat tepat
-satu hasil untuk setiap kriteria template. ID harus berupa integer JSON dan
-skor berupa angka JSON 0–100, bukan string. `model_name` dan `model_version`
-wajib diisi (maksimal 255 karakter). `confidence` opsional/null, berupa angka
-0–1; `recommendation`, `note`, dan `risk_flag` opsional/null. `risk_flag`
-maksimal 20 karakter.
-
-## Hasil backend
-
-Respons sukses HTTP `200`:
-
-```json
-{
-  "success": true,
-  "message": "Hasil auto-scoring berhasil disimpan sebagai draft",
-  "data": {
-    "evaluation_id": 1,
-    "submission_id": 1,
-    "type": "AI",
-    "status": "DRAFT",
-    "score": 80,
-    "confidence": 0.9
-  }
-}
-```
-
-Skor dihitung sebagai `sum(score × weight) / 100`. Respons mentah dan metadata
-model disimpan bersama detail serta audit log. Pemanggilan ulang mengganti draft
-yang ada; jika LLM gagal, draft sebelumnya tetap tersimpan. Request bersamaan
-untuk pengajuan yang sama ditolak selama proses scoring. Pada deployment dengan
-beberapa server, gunakan cache bersama yang mendukung atomic lock.
-
-Auditor menyetujui draft melalui `PUT /api/evaluations/{evaluation_id}/approve`.
-Evaluasi AI yang sudah `COMPLETED` tidak dapat di-scoring ulang.
-
-| HTTP | Kondisi |
+| HTTP | Makna |
 | --- | --- |
-| 401 | Belum terautentikasi |
-| 403 | Bukan auditor yang ditugaskan |
+| 401 | JWT tidak ada atau tidak valid |
+| 403 | Peran atau penugasan tidak diizinkan |
 | 404 | Pengajuan tidak ditemukan |
-| 409 | Tahap/penugasan berubah, scoring sedang berjalan, atau evaluasi sudah disetujui |
-| 422 | Input atau template tidak valid |
-| 502 | HTTP gagal atau respons LLM tidak sesuai kontrak |
-| 503 | Konfigurasi LLM tidak valid |
-| 504 | Koneksi ke LLM gagal atau timeout |
+| 409 | Status pengajuan tidak sesuai, hasil sudah selesai, proses lain sedang berjalan, atau penugasan berubah selama inferensi |
+| 422 | Input/template/dokumen belum memenuhi prasyarat |
+| 502 | AI tidak dapat dihubungi, konfigurasi/berkas tidak tersedia, atau respons AI tidak valid |
+
+Proses ganda ditolak selama lock aktif; lock dilepas ketika selesai maupun gagal. Status pengajuan dan penugasan diperiksa kembali sebelum hasil disimpan. Kegagalan inferensi tidak menimpa draft sebelumnya. Redirect layanan AI ditolak.
+
+## Verifikasi
+
+```bash
+php artisan test --compact --filter=AiScoringApiTest
+php artisan test --compact
+```
+
+Tes menggunakan `Http::fake` dan SQLite in-memory. Untuk uji nyata, jalankan layanan AI dan siapkan pengajuan sesuai prasyarat, lalu jalankan request di atas. Pastikan `evaluation_id` tersimpan, detail dapat dibaca, dan persetujuan mengubah status menjadi `COMPLETED`. Timeout PHP/proxy harus mencukupi waktu inferensi beserta retry; endpoint ini masih sinkron.

@@ -11,6 +11,7 @@ use App\Models\SubmissionDocument;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
@@ -526,4 +527,119 @@ it('does not send documents larger than the AI service limit', function () {
 
     Http::assertNothingSent();
     $this->assertDatabaseCount('evaluations', 0);
+});
+
+it('requires authentication before sending PDFs', function () {
+    $this->postJson("/api/submissions/{$this->submission->submission_id}/evaluations/ai")
+        ->assertUnauthorized();
+    Http::assertNothingSent();
+});
+
+it('rejects client supplied scoring data', function (string $field, mixed $value) {
+    $this->actingAs($this->auditor)
+        ->postJson("/api/submissions/{$this->submission->submission_id}/evaluations/ai", [$field => $value])
+        ->assertUnprocessable();
+    Http::assertNothingSent();
+})->with([
+    'document text' => ['documents', [['name' => 'Injected', 'content' => 'Unverified']]],
+    'score' => ['score', 100],
+    'details' => ['details', [['criterion_id' => 1, 'score' => 100]]],
+    'status' => ['status', 'COMPLETED'],
+    'unknown template' => ['template_id', 999],
+]);
+
+it('rejects invalid template weights before calling AI', function () {
+    $this->template->criteria()->updateExistingPivot($this->criterionA->criterion_id, ['weight' => 10]);
+    $this->actingAs($this->auditor)
+        ->postJson("/api/submissions/{$this->submission->submission_id}/evaluations/ai")
+        ->assertUnprocessable();
+    Http::assertNothingSent();
+});
+
+it('rejects concurrent scoring for the same submission', function () {
+    $lock = Cache::lock('ai-scoring:submission:'.$this->submission->submission_id, 90);
+    expect($lock->get())->toBeTrue();
+    try {
+        $this->actingAs($this->auditor)
+            ->postJson("/api/submissions/{$this->submission->submission_id}/evaluations/ai")
+            ->assertConflict();
+        Http::assertNothingSent();
+    } finally {
+        $lock->release();
+    }
+});
+
+it('releases the scoring lock after a connection failure', function () {
+    config(['csms.ai.scoring.retry_attempts' => 1]);
+    Http::fake(['*' => Http::sequence()->pushFailedConnection()->push(($this->validAiResponse)())]);
+    $url = "/api/submissions/{$this->submission->submission_id}/evaluations/ai";
+    $this->actingAs($this->auditor)->postJson($url)->assertStatus(502);
+    $this->assertDatabaseCount('evaluations', 0);
+    $this->postJson($url)->assertCreated();
+    Http::assertSentCount(2);
+});
+
+it('does not save results when assignment or stage changes during inference', function (string $change) {
+    Http::fake(['*' => function () use ($change) {
+        if ($change === 'assignment') {
+            DB::table('auditor_assignments')->where('assignment_id', $this->assignmentId)->update(['status' => 'CANCELLED']);
+        } else {
+            $this->submission->update(['status' => 'FINAL_REVIEW']);
+        }
+
+        return Http::response(($this->validAiResponse)());
+    }]);
+    $this->actingAs($this->auditor)
+        ->postJson("/api/submissions/{$this->submission->submission_id}/evaluations/ai")
+        ->assertConflict();
+    $this->assertDatabaseCount('evaluations', 0);
+    $this->assertDatabaseCount('evaluation_details', 0);
+    Http::assertSentCount(1);
+})->with(['assignment', 'stage']);
+
+it('rejects invalid results without saving partial data', function (string $field, mixed $value) {
+    $response = ($this->validAiResponse)();
+    data_set($response['data'], $field, $value);
+    Http::fake(['*' => Http::response($response)]);
+    $this->actingAs($this->auditor)
+        ->postJson("/api/submissions/{$this->submission->submission_id}/evaluations/ai")
+        ->assertStatus(502);
+    $this->assertDatabaseCount('evaluations', 0);
+    $this->assertDatabaseCount('evaluation_details', 0);
+})->with([
+    'missing model' => ['model_name', null],
+    'empty criteria' => ['details', []],
+    'unknown criterion' => ['details.0.criterion_id', 999],
+    'duplicate criterion' => ['details.1.criterion_id', 1],
+    'nonnumeric score' => ['details.0.score', 'invalid'],
+    'score above range' => ['details.0.score', 101],
+    'negative score' => ['details.0.score', -1],
+    'invalid confidence' => ['confidence', 1.1],
+    'invalid note' => ['details.0.note', ['unexpected']],
+    'oversized risk flag' => ['details.0.risk_flag', str_repeat('x', 21)],
+]);
+
+it('rejects redirects and invalid JSON without exposing the upstream body', function (int $status, string $body) {
+    Http::fake(['*' => Http::response($body, $status)]);
+    $this->actingAs($this->auditor)
+        ->postJson("/api/submissions/{$this->submission->submission_id}/evaluations/ai")
+        ->assertStatus(502)->assertDontSee('upstream-secret');
+    $this->assertDatabaseCount('evaluations', 0);
+})->with([
+    'redirect' => [302, 'upstream-secret'],
+    'malformed JSON' => [200, '{upstream-secret'],
+    'scalar JSON' => [200, '"upstream-secret"'],
+]);
+
+it('preserves the existing draft when regeneration fails upstream', function () {
+    config(['csms.ai.scoring.retry_attempts' => 1]);
+    Http::fake(['*' => Http::sequence()->push(($this->validAiResponse)())->push('upstream-secret', 500)]);
+    $url = "/api/submissions/{$this->submission->submission_id}/evaluations/ai";
+    $id = $this->actingAs($this->auditor)->postJson($url)->assertCreated()->json('data.evaluation_id');
+
+    $this->postJson($url)->assertStatus(502)->assertDontSee('upstream-secret');
+    $this->assertDatabaseHas('evaluations', ['evaluation_id' => $id, 'score' => 74, 'status' => 'DRAFT']);
+    $this->assertDatabaseCount('evaluations', 1);
+    $this->assertDatabaseCount('evaluation_details', 2);
+    Http::assertSentCount(2);
 });

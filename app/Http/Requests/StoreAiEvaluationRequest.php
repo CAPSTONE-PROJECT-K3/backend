@@ -14,6 +14,10 @@ class StoreAiEvaluationRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'documents' => ['prohibited'],
+            'score' => ['prohibited'],
+            'details' => ['prohibited'],
+            'status' => ['prohibited'],
             'template_id' => [
                 'sometimes',
                 'integer',

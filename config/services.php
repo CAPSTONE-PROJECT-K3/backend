@@ -2,12 +2,6 @@
 
 return [
 
-    'llm' => [
-        'scoring_url' => env('LLM_SCORING_URL'),
-        'api_token' => env('LLM_API_TOKEN'),
-        'timeout' => (int) env('LLM_TIMEOUT', 60),
-    ],
-
     /*
     |--------------------------------------------------------------------------
     | Third Party Services

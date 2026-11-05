@@ -89,6 +89,7 @@ class ScoringAiClient
 
         $request = Http::withHeaders(['X-AI-Service-Secret' => $token])
             ->acceptJson()
+            ->withoutRedirecting()
             ->connectTimeout(
                 (int) config(
                     'csms.ai.scoring.connect_timeout',
@@ -110,7 +111,7 @@ class ScoringAiClient
                     'csms.ai.scoring.retry_sleep_ms',
                     500
                 ),
-                function (Throwable $exception): bool {
+                function (?Throwable $exception): bool {
                     if (
                         $exception
                         instanceof ConnectionException
@@ -189,6 +190,10 @@ class ScoringAiClient
         ]);
 
         $duration = microtime(true) - $startedAt;
+
+        if (! $response->successful()) {
+            throw new UnexpectedValueException('Layanan scoring AI mengembalikan status tidak valid');
+        }
 
         $rawResponse = $response->json();
 
@@ -287,6 +292,7 @@ class ScoringAiClient
         }
 
         $normalizedDetails = [];
+        $criterionIds = [];
 
         foreach ($details as $detail) {
             if (! is_array($detail)) {
@@ -301,6 +307,12 @@ class ScoringAiClient
             );
 
             $score = $detail['score'] ?? null;
+
+            if (in_array($criterionId, $criterionIds, true)) {
+                throw new UnexpectedValueException('criterion_id duplikat dari layanan AI');
+            }
+
+            $criterionIds[] = $criterionId;
 
             if ($criterionId === false || $criterionId < 1) {
                 throw new UnexpectedValueException(
@@ -329,7 +341,7 @@ class ScoringAiClient
 
             if (
                 $riskFlag !== null
-                && ! is_string($riskFlag)
+                && (! is_string($riskFlag) || mb_strlen($riskFlag) > 20)
             ) {
                 throw new UnexpectedValueException(
                     'risk_flag dari layanan AI tidak valid'
