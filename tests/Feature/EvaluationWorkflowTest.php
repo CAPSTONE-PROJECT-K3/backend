@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Evaluation;
 use App\Models\EvaluationCriterion;
 use App\Models\EvaluationTemplate;
 use App\Models\JobType;
@@ -130,4 +131,56 @@ it('requires authentication and prohibits contractor changes to master data', fu
     $this->getJson('/api/job-types')->assertUnauthorized();
     $contractor = User::factory()->create();
     $this->actingAs($contractor)->postJson('/api/job-types', ['name' => 'Forbidden'])->assertForbidden();
+});
+
+function aiReviewDraft($test): Evaluation
+{
+    assignSmokeSubmission($test);
+    DB::table('submissions')->where('submission_id', 1)->update(['status' => 'EVALUATION']);
+    $test->actingAs($test->auditor);
+
+    return app(EvaluationResultService::class)->saveAiDraft(1, $test->template->template_id,
+        ['details' => [['criterion_id' => $test->criterion->criterion_id, 'score' => 70]]],
+        [], 'test-model', '1', 0.5);
+}
+
+it('rejects AI with a reason and starts an empty manual draft that can be completed', function () {
+    $ai = aiReviewDraft($this);
+    $this->putJson("/api/evaluations/{$ai->evaluation_id}/reject", ['note' => ' '])->assertUnprocessable();
+    $manualId = $this->putJson("/api/evaluations/{$ai->evaluation_id}/reject", ['note' => 'Bukti tidak sesuai'])
+        ->assertOk()->json('data.evaluation_id');
+    expect($ai->fresh()->rejection_note)->toBe('Bukti tidak sesuai');
+    $this->putJson("/api/evaluations/{$ai->evaluation_id}/reject", ['note' => 'Ulang'])->assertConflict();
+    $this->assertDatabaseHas('audit_logs', ['action' => 'REJECT_AI_SCORING', 'entity_id' => $ai->evaluation_id]);
+    $this->getJson("/api/evaluations/{$manualId}")->assertOk()->assertJsonPath('data.score', null)->assertJsonCount(0, 'data.details');
+    $this->putJson("/api/evaluations/{$ai->evaluation_id}/approve")->assertConflict();
+    $this->putJson("/api/evaluations/{$manualId}/complete")->assertUnprocessable();
+    $payload = manualSmokePayload($this, 90);
+    unset($payload['template_id']);
+    $this->putJson("/api/evaluations/{$manualId}", $payload)->assertOk();
+    $this->putJson("/api/evaluations/{$manualId}/complete")->assertOk();
+    $this->getJson('/api/submissions/1/evaluations')->assertOk()->assertJsonPath('data.score_preview.ai_score', null)->assertJsonPath('data.score_preview.final_score', 90);
+});
+
+it('resumes manual work without rejecting AI or overwriting manual scores', function () {
+    $ai = aiReviewDraft($this);
+    $id = $this->postJson("/api/evaluations/{$ai->evaluation_id}/manual")->assertOk()->json('data.evaluation_id');
+    $payload = manualSmokePayload($this, 85);
+    unset($payload['template_id']);
+    $this->putJson("/api/evaluations/{$id}", $payload)->assertOk();
+    $this->postJson("/api/evaluations/{$ai->evaluation_id}/manual")->assertOk()->assertJsonPath('data.evaluation_id', $id);
+    expect($ai->fresh()->rejected_at)->toBeNull();
+    $this->getJson("/api/evaluations/{$id}")->assertOk()->assertJsonPath('data.score', 85);
+});
+
+it('guards review actions by assigned auditor and submission stage', function () {
+    $ai = aiReviewDraft($this);
+    foreach ([$this->admin, $this->otherAuditor] as $user) {
+        $this->actingAs($user)->postJson("/api/evaluations/{$ai->evaluation_id}/manual")->assertForbidden();
+        $this->putJson("/api/evaluations/{$ai->evaluation_id}/reject", ['note' => 'Alasan'])->assertForbidden();
+    }
+    $this->actingAs($this->auditor)->putJson("/api/evaluations/{$ai->evaluation_id}/approve")->assertOk();
+    $this->putJson("/api/evaluations/{$ai->evaluation_id}/reject", ['note' => 'Alasan'])->assertConflict();
+    DB::table('submissions')->where('submission_id', 1)->update(['status' => 'FINAL_REVIEW']);
+    $this->postJson("/api/evaluations/{$ai->evaluation_id}/manual")->assertConflict();
 });

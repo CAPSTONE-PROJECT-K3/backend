@@ -192,6 +192,8 @@ class EvaluationResultService
                 'evaluator_id' => null,
                 'type' => 'AI',
                 'status' => 'DRAFT',
+                'rejected_at' => null,
+                'rejection_note' => null,
                 'score' => round($weightedScore / 100, 2),
                 'confidence' => $confidence,
                 'recommendation' => $result['recommendation'] ?? null,

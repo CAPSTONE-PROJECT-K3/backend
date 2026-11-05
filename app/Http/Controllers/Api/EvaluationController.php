@@ -172,6 +172,9 @@ class EvaluationController extends ApiController
             'score' => $evaluation->score === null
                 ? null
                 : (float) $evaluation->score,
+            'template_id' => $evaluation->template_id,
+            'rejected_at' => $evaluation->rejected_at?->toIso8601String(),
+            'rejection_note' => $evaluation->rejection_note,
             'confidence' => $evaluation->confidence === null
                 ? null
                 : (float) $evaluation->confidence,
@@ -485,6 +488,7 @@ class EvaluationController extends ApiController
                 'type',
                 'status',
                 'score',
+                'rejected_at',
             ])
             ->sortBy(
                 fn (Evaluation $evaluation): int => $evaluation->type === 'AI' ? 0 : 1
@@ -524,6 +528,7 @@ class EvaluationController extends ApiController
                         'evaluation_id' => $evaluation->evaluation_id,
                         'type' => $evaluation->type,
                         'status' => $evaluation->status,
+                        'rejected_at' => $evaluation->rejected_at?->toIso8601String(),
                         'score' => $evaluation->score !== null
                             ? (float) $evaluation->score
                             : null,
@@ -580,6 +585,7 @@ class EvaluationController extends ApiController
             if (
                 $evaluation->type !== 'AI'
                 || $evaluation->status !== 'DRAFT'
+                || $evaluation->rejected_at !== null
             ) {
                 return [
                     'error' => true,

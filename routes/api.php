@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\AiReviewController;
 use App\Http\Controllers\Api\AuditController;
 use App\Http\Controllers\Api\AuditorAssignmentController;
 use App\Http\Controllers\Api\AuditorController;
@@ -25,6 +26,8 @@ use Illuminate\Support\Facades\Route;
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
 
 Route::middleware('auth:api')->group(function () {
+    Route::put('/evaluations/{id}/reject', [AiReviewController::class, 'reject'])->whereNumber('id');
+    Route::post('/evaluations/{id}/manual', [AiReviewController::class, 'manual'])->whereNumber('id');
     Route::get('/notifications', [NotificationController::class, 'index']);
     Route::put('/notifications/read-all', [NotificationController::class, 'readAll']);
     Route::put('/notifications/{id}/read', [NotificationController::class, 'read'])->whereNumber('id');

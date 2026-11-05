@@ -25,6 +25,8 @@ class Evaluation extends Model
         'model_version',
         'inference_duration_sec',
         'evaluated_at',
+        'rejected_at',
+        'rejection_note',
     ];
 
     protected $hidden = [
@@ -39,6 +41,7 @@ class Evaluation extends Model
             'raw_response' => 'array',
             'inference_duration_sec' => 'decimal:3',
             'evaluated_at' => 'datetime',
+            'rejected_at' => 'datetime',
         ];
     }
 
