@@ -71,3 +71,11 @@ Tes integrasi terakhir menjalankan LibreOffice sungguhan dan memeriksa struktur
 PDF/DOCX; diperlukan lingkungan yang mengizinkan proses LibreOffice berjalan.
 
 Kategori notifikasi diselaraskan dengan filter API: pengajuan/penugasan/revisi memakai `Pengajuan`, persetujuan evaluasi AI memakai `Penilaian`, keputusan akhir memakai `Keputusan`. Notifikasi kedaluwarsa tetap memakai `Dokumen` untuk kontraktor dan `Evaluasi` untuk auditor. Data lama `SUBMISSION_STATUS` dibaca sebagai `Pengajuan`, `EVALUATION_RESULT` sebagai `Penilaian`, dan kategori null sebagai `Pengajuan`; normalisasi berlaku pada respons, filter, dan `category_counts` tanpa mengubah isi database.
+
+## Transisi skema dokumen setelah merge
+
+Migration `2026_11_02_020000_align_submission_document_schema` berjalan sebelum indeks kedaluwarsa: mengganti nama primary key lama menjadi `submission_document_id`, menambahkan kolom review/tanggal berlaku yang belum ada, dan membuat metadata file lama nullable agar upload baru dapat memakai `document_versions`. ID dan metadata lama dipertahankan. Struktur modern yang sudah memiliki data review tidak direset.
+
+Migration `2026_11_07_000000_copy_legacy_document_versions` menyalin metadata seluruh versi lama ke `document_versions`, mempertahankan ID dokumen, nomor versi, path, dan waktu unggah. ID versi tujuan dibuat oleh tabel baru. Tabel versi lama dan berkas fisik tidak dihapus. Keduanya dapat dijalankan ulang; benturan path untuk nomor versi yang sama atau disk lama selain `local` menghentikan penyalinan agar data tidak ditimpa atau berkas menjadi tidak dapat diakses. Dokumen lama yang nama jenisnya ambigu tetap memerlukan pemetaan jenis dokumen secara manual, mengikuti perilaku migration lama.
+
+Jalankan `php artisan migrate` pada deployment yang sesuai setelah verifikasi. Perubahan ini diuji di SQLite in-memory; migrasi PostgreSQL/Supabase operasional belum dijalankan.

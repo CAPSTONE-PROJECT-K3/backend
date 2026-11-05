@@ -1,18 +1,10 @@
 <?php
 
-use App\Http\Controllers\Api\SubmissionController;
-use App\Http\Requests\StoreSubmissionRequest;
 use App\Models\DocumentType;
 use App\Models\JobType;
 use App\Models\User;
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Facades\Storage;
-use Illuminate\Validation\ValidationException;
-
 
 uses(RefreshDatabase::class);
 
@@ -41,6 +33,9 @@ beforeEach(function () {
         'name' => 'Submission Test Job',
         'is_active' => true,
     ]);
+
+    $this->documentType = DocumentType::factory()->create();
+    $this->jobType->documentTypes()->attach($this->documentType->document_type_id, ['is_required' => false]);
 
     $this->inactiveJobType = JobType::create([
         'name' => 'Inactive Submission Job',
@@ -323,6 +318,8 @@ it('updates an owned draft submission and records audit', function () {
         'name' => 'Updated Submission Job',
         'is_active' => true,
     ]);
+
+    $newJobType->documentTypes()->attach($this->documentType->document_type_id, ['is_required' => true]);
 
     $this->actingAs($this->contractorUser)
         ->putJson("/api/submissions/{$submissionId}", [
