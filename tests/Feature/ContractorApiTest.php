@@ -167,7 +167,7 @@ it('returns category names and the current qualification from the latest decisio
             'job_type_id' => $job->job_type_id,
         ], 'submission_id');
         $decisions[] = $decision = DB::table('decisions')->insertGetId([
-            'submission_id' => $submission, 'admin_id' => $admin->user_id,
+            'submission_id' => $submission, 'decided_by' => $admin->user_id,
             'decision' => 'QUALIFIED', 'decided_at' => now()->subDays(2 - $index),
         ], 'decision_id');
         DB::table('contractor_qualifications')->insert([

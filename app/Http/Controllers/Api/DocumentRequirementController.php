@@ -4,9 +4,11 @@ namespace App\Http\Controllers\Api;
 
 use App\Models\DocumentType;
 use App\Models\JobType;
+use App\Models\Submission;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class DocumentRequirementController extends ApiController
 {
@@ -124,6 +126,23 @@ class DocumentRequirementController extends ApiController
                 $requirementRows,
                 $user
             ): void {
+                $documentTypes = DocumentType::query()
+                    ->whereIn('document_type_id', array_column($requirementRows, 'document_type_id'))
+                    ->orderBy('document_type_id')->lockForUpdate()->get()->keyBy('document_type_id');
+                foreach ($requirementRows as $index => $requirement) {
+                    if (! $documentTypes->get($requirement['document_type_id'])?->is_active) {
+                        throw ValidationException::withMessages([
+                            "requirements.{$index}.document_type_id" => 'Persyaratan hanya boleh menggunakan dokumen aktif.',
+                        ]);
+                    }
+                }
+                JobType::query()->whereKey($jobType->job_type_id)->lockForUpdate()->firstOrFail();
+                if ($requirementRows === [] && Submission::query()->where('job_type_id', $jobType->job_type_id)
+                    ->whereNotIn('status', ['APPROVED', 'REJECTED'])->exists()) {
+                    throw ValidationException::withMessages([
+                        'requirements' => 'Checklist tidak boleh dikosongkan selama masih ada pengajuan berjalan.',
+                    ]);
+                }
                 DB::table('document_requirements')
                     ->where(
                         'job_type_id',

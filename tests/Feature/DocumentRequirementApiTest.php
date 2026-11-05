@@ -343,3 +343,17 @@ it('forbids an auditor from replacing document requirements', function () {
 
     $this->assertDatabaseCount('audit_logs', 0);
 });
+
+it('rejects inactive requirements without deleting existing mappings or writing an audit', function (bool $required) {
+    $jobType = JobType::create(['name' => 'Configured', 'is_active' => true]);
+    $existing = DocumentType::factory()->create();
+    $inactive = DocumentType::factory()->inactive()->create();
+    $jobType->documentTypes()->attach($existing->document_type_id, ['is_required' => true]);
+    $this->actingAs(User::factory()->admin()->create())
+        ->putJson("/api/job-types/{$jobType->job_type_id}/document-requirements", ['requirements' => [
+            ['document_type_id' => $inactive->document_type_id, 'is_required' => $required],
+        ]])->assertUnprocessable()->assertJsonFragment(['field' => 'requirements.0.document_type_id']);
+    $this->assertDatabaseHas('document_requirements', ['job_type_id' => $jobType->job_type_id, 'document_type_id' => $existing->document_type_id]);
+    $this->assertDatabaseMissing('document_requirements', ['document_type_id' => $inactive->document_type_id]);
+    $this->assertDatabaseCount('audit_logs', 0);
+})->with([true, false]);

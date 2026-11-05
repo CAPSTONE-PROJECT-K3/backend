@@ -187,6 +187,7 @@ class AuditorAssignmentController extends ApiController
                 ->where('submission_id', $id)
                 ->update([
                     'status' => 'DOCUMENT_REVIEW',
+                    'current_stage' => 'VERIFICATION',
                     'updated_at' => $now,
                 ]);
 
@@ -194,6 +195,7 @@ class AuditorAssignmentController extends ApiController
                 'submission_id' => $id,
                 'changed_by' => $actorId,
                 'status' => 'DOCUMENT_REVIEW',
+                'stage' => 'VERIFICATION',
                 'changed_at' => $now,
             ]);
 
